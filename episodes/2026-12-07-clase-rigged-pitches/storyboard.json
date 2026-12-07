@@ -17,9 +17,9 @@
       "details": ["tie", "vestBtn", "hanky"],
       "tieCol": "#c8352f",
       "hankyCol": "#f2cf2c",
-      "x": 2.1,
-      "z": -23.45,
-      "ry": 0
+      "x": 0.9,
+      "z": -21.2,
+      "ry": -0.32
     },
     {
       "id": "skeptic",
@@ -28,11 +28,9 @@
       "pattern": ["plaid", "#c95f06"],
       "details": ["buttons"],
       "btn": "#6a3208",
-      "hat": "cap",
-      "hatCol": "#e43a2a",
-      "x": -2.1,
-      "z": -23.45,
-      "ry": 0.4
+      "x": -0.9,
+      "z": -21.2,
+      "ry": 0.35
     },
     {
       "id": "analyst",
@@ -41,15 +39,15 @@
       "details": ["polo"],
       "collarCol": "#ffffff",
       "logoCol": "#f2cf2c",
-      "x": 6.2,
-      "z": -23.45,
-      "ry": -0.5
+      "x": 2.35,
+      "z": -21.5,
+      "ry": -0.45
     }
   ],
   "shots": [
     {
       "lineId": "hook",
-      "cam": { "preset": "establish", "target": "host" },
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
       "board": {
         "badge": "BREAKING · DEC 7, 2026",
         "title": "All-Star Pitcher Convicted of Rigging Pitches",
@@ -58,9 +56,9 @@
         "accent": "#ef4444"
       },
       "cast": {
-        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
-        "skeptic": { "pose": "type", "mood": "calm" },
-        "analyst": { "pose": "type", "mood": "calm" }
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "calm", "ry": 0.35 },
+        "analyst": { "pose": "idle", "mood": "listen", "ry": -0.45 }
       }
     },
     {
@@ -68,33 +66,33 @@
       "cam": { "preset": "ots_board", "target": "host" },
       "board": {
         "badge": "COURT EVIDENCE · 2023–2025",
-        "title": "Emmanuel Clase Manipulated Individual Pitches",
+        "title": "Emmanuel Clase Rigged Individual Pitches",
         "stat": "18 PITCHES",
         "subtitle": "Thrown slow or wild for prop bets",
         "accent": "#f59e0b"
       },
       "cast": {
-        "host": { "pose": "point", "mood": "serioust", "ry": 3.14, "lipSyncLine": "ctx" },
-        "skeptic": { "pose": "idle", "mood": "listen", "faceTo": "host" },
-        "analyst": { "pose": "idle", "mood": "listen", "faceTo": "host" }
+        "host": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.4, "lipSyncLine": "ctx" },
+        "skeptic": { "pose": "idle", "mood": "listen", "x": -0.7, "z": -21.2, "ry": 0.5 },
+        "analyst": { "pose": "idle", "mood": "listen", "x": 3.4, "z": -22.2, "ry": -0.4 }
       }
     },
     {
       "lineId": "mock",
       "cam": { "preset": "reaction", "target": "skeptic" },
       "cast": {
-        "host": { "pose": "idle", "mood": "calm", "faceTo": "skeptic" },
-        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "faceTo": "host", "bubble": "?" },
-        "analyst": { "pose": "laugh", "mood": "grin", "faceTo": "skeptic" }
+        "host": { "pose": "idle", "mood": "calm", "ry": -0.35 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "analyst": { "pose": "laugh", "mood": "grin", "ry": -0.4 }
       }
     },
     {
       "lineId": "reply",
       "cam": { "preset": "hero_push", "target": "host" },
       "cast": {
-        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
-        "skeptic": { "pose": "idle", "mood": "listen", "faceTo": "host" },
-        "analyst": { "pose": "idle", "mood": "serious", "faceTo": "host" }
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.25 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "analyst": { "pose": "idle", "mood": "serious", "ry": -0.4 }
       }
     },
     {
@@ -108,9 +106,9 @@
         "accent": "#38bdf8"
       },
       "cast": {
-        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
-        "skeptic": { "pose": "facepalm", "mood": "wide", "faceTo": "host", "bubble": "!" },
-        "analyst": { "pose": "panic", "mood": "wide", "faceTo": "host" }
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.25 },
+        "skeptic": { "pose": "facepalm", "mood": "wide", "ry": 0.25, "bubble": "!" },
+        "analyst": { "pose": "panic", "mood": "wide", "ry": -0.4 }
       }
     },
     {
@@ -124,9 +122,9 @@
         "accent": "#a855f7"
       },
       "cast": {
-        "host": { "pose": "talk", "mood": "smug", "faceTo": "analyst" },
-        "skeptic": { "pose": "idle", "mood": "pale", "faceTo": "host" },
-        "analyst": { "pose": "shrug", "mood": "wide", "faceTo": "host" }
+        "host": { "pose": "talk", "mood": "smug", "x": 0.7, "z": -21.2, "ry": -0.15 },
+        "skeptic": { "pose": "idle", "mood": "pale", "x": -1.1, "z": -21.3, "ry": 0.3 },
+        "analyst": { "pose": "shrug", "mood": "wide", "x": 2.1, "z": -21.3, "ry": -0.35 }
       }
     },
     {
@@ -140,18 +138,18 @@
         "accent": "#ef4444"
       },
       "cast": {
-        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
-        "skeptic": { "pose": "panic", "mood": "pale", "faceTo": "host", "bubble": "!" },
-        "analyst": { "pose": "idle", "mood": "wide", "faceTo": "skeptic" }
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.3 },
+        "skeptic": { "pose": "panic", "mood": "pale", "ry": 0.1, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "wide", "ry": -0.4 }
       }
     },
     {
       "lineId": "loop",
-      "cam": { "preset": "wide_outro", "target": "host" },
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
       "cast": {
-        "host": { "pose": "talk", "mood": "calm" },
-        "skeptic": { "pose": "facepalm", "mood": "pale" },
-        "analyst": { "pose": "shrug", "mood": "flat" }
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "ry": 0.15 },
+        "analyst": { "pose": "shrug", "mood": "flat", "ry": -0.3 }
       }
     }
   ]

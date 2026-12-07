@@ -526,7 +526,11 @@ function applyCamera(shot, t) {
   const actorA = ACTORS.get(cam.target || shot.focusActor) || ACTOR_LIST[0];
   const actorB = ACTORS.get(cam.toTarget) || ACTOR_LIST[1] || actorA;
   const hcA = actorA ? headC(actorA) : V(0, FY + 1.15, ZD);
-  const hcB = actorB ? headC(actorB) : V(2.1, FY + 1.15, ZD);
+  const hcB = actorB ? headC(actorB) : V(1.5, FY + 1.15, ZD);
+  const fwdA = actorA ? dirW(actorA, 0, 0, 1) : V(0, 0, 1);
+  const rightA = actorA ? dirW(actorA, 1, 0, 0) : V(1, 0, 0);
+  const fwdB = actorB ? dirW(actorB, 0, 0, 1) : V(0, 0, 1);
+  const aspect = WW / HH;
 
   if (cam.fromPos && cam.toPos) {
     look(V(...cam.fromPos).lerp(V(...cam.toPos), u), V(...cam.fromTarget).lerp(V(...cam.toTarget), u), lerp(cam.fromFov || 40, cam.toFov || 40, u), lerp(0, cam.roll || 0, u));
@@ -535,33 +539,66 @@ function applyCamera(shot, t) {
   }
 
   if (preset === 'establish') {
-    look(V(lerp(-3.5, 0.8, u), lerp(4.0, 2.5, u), lerp(Z + 4.8, ZD + 4.2, u)), V(lerp(-0.4, hcA.x, u), lerp(FY + 0.9, FY + 1.2, u), ZD - 0.3), 50);
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const p0 = V(mid.x - 2.6, FY + 3.2, mid.z + 6.4);
+    const p1 = V(mid.x + 0.6, FY + 2.2, mid.z + 5.2);
+    look(p0.lerp(p1, u), V(mid.x, FY + 1.25, mid.z - 0.6), 48);
   } else if (preset === 'hero_push') {
-    look(V(hcA.x + lerp(1.3, 0.85, u), hcA.y - 0.15, hcA.z + lerp(2.6, 1.9, u)), hcA.clone().add(V(0, -0.08, 0)), 36);
-    dofOn = [hcA.distanceTo(camera.position), 0.012];
+    const d0 = 2.4, d1 = 1.75;
+    const dir = fwdA.clone().multiplyScalar(0.92).addScaledVector(rightA, 0.35).normalize();
+    const camPos = hcA.clone().addScaledVector(dir, lerp(d0, d1, u)).add(V(0, lerp(-0.1, 0.02, u), 0));
+    look(camPos, hcA.clone().add(V(0, -0.06, 0)), 36);
+    dofOn = [camPos.distanceTo(hcA), 0.01];
   } else if (preset === 'reaction') {
-    look(V(hcA.x - lerp(1.0, 0.75, u), hcA.y - 0.05, hcA.z + lerp(2.2, 1.7, u)), hcA.clone().add(V(0, -0.06, 0)), 34);
-    dofOn = [hcA.distanceTo(camera.position), 0.014];
+    const d0 = 2.1, d1 = 1.6;
+    const dir = fwdA.clone().multiplyScalar(0.92).addScaledVector(rightA, -0.35).normalize();
+    const camPos = hcA.clone().addScaledVector(dir, lerp(d0, d1, u)).add(V(0, 0.02, 0));
+    look(camPos, hcA.clone().add(V(0, -0.05, 0)), 34);
+    dofOn = [camPos.distanceTo(hcA), 0.012];
   } else if (preset === 'two_shot') {
     const mid = hcA.clone().lerp(hcB, 0.5);
-    const span = Math.max(2.5, hcA.distanceTo(hcB));
-    look(V(mid.x + lerp(0.8, -0.4, u), mid.y + 0.15, mid.z + span * lerp(1.25, 1.05, u)), mid.clone().add(V(0, -0.1, 0)), 42);
+    const span = Math.max(1.6, hcA.distanceTo(hcB));
+    const fov = 44;
+    const dist = Math.max(3.6, (span + 1.3) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect));
+    const avgFwd = fwdA.clone().add(fwdB).setY(0);
+    if (avgFwd.lengthSq() < 0.05) avgFwd.set(0, 0, 1);
+    avgFwd.normalize();
+    const side = V(-avgFwd.z, 0, avgFwd.x);
+    const camPos = mid.clone().addScaledVector(avgFwd, dist).addScaledVector(side, lerp(0.5, -0.4, u)).add(V(0, 0.15, 0));
+    look(camPos, mid.clone().add(V(0, -0.1, 0)), fov);
   } else if (preset === 'ots_screen' || preset === 'ots_board') {
-    const tgt = preset === 'ots_board' && SET_NAME === 'office' ? V(2.2, FY + 2.4, ZB + 0.18) : boardTarget;
-    look(V(hcA.x + 0.7 - u * 0.15, hcA.y + 0.1, hcA.z + 1.15 - u * 0.15), tgt, 34);
-    dofOn = [camera.position.distanceTo(tgt), 0.008];
+    const isBoard = preset === 'ots_board' && SET_NAME !== 'outdoor';
+    const tgt = isBoard ? V(2.2, FY + 2.35, ZB + 0.18) : boardTarget;
+    if (isBoard) {
+      const fov = 44;
+      const dist = Math.max(6.8, 3.6 / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect));
+      const camPos = V(2.2 - 0.5 + u * 0.4, FY + 2.1, ZB + 0.18 + dist - u * 0.5);
+      look(camPos, tgt, fov);
+    } else {
+      const camPos = V(hcA.x + 0.7 - u * 0.15, hcA.y + 0.1, hcA.z + 1.45 - u * 0.15);
+      look(camPos, tgt, 38);
+      dofOn = [camPos.distanceTo(tgt), 0.008];
+    }
   } else if (preset === 'whip_pan') {
     const w = eio(clamp((t - shot.t0 - shot.dur * 0.35) / 0.3));
-    const camP = hcA.clone().lerp(hcB, 0.5).add(V(0, 0.15, 3.2 - 0.3 * u));
-    look(camP, hcA.clone().lerp(hcB, w).add(V(0, -0.08, 0)), 38, (w > 0 && w < 1) ? 0.06 : 0);
-    dofOn = [camP.distanceTo(hcA.clone().lerp(hcB, w)), 0.01];
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const avgFwd = fwdA.clone().add(fwdB).setY(0);
+    if (avgFwd.lengthSq() < 0.05) avgFwd.set(0, 0, 1);
+    avgFwd.normalize();
+    const camP = mid.clone().addScaledVector(avgFwd, 3.1 - 0.25 * u).add(V(0, 0.08, 0));
+    const lookT = hcA.clone().lerp(hcB, w).add(V(0, -0.06, 0));
+    look(camP, lookT, 38, (w > 0 && w < 1) ? 0.06 : 0);
+    dofOn = [camP.distanceTo(lookT), 0.01];
   } else if (preset === 'dolly_zoom') {
-    const dz = lerp(1.4, 3.4, u);
-    const fov = 2 * Math.atan(0.42 / dz) * 180 / Math.PI;
-    look(V(hcA.x + 0.05, hcA.y + 0.02, hcA.z + dz), hcA.clone().add(V(0, -0.08 * u, 0)), fov, -0.08 * u);
-    dofOn = [dz, 0.015];
+    const dz = lerp(1.5, 3.2, u);
+    const fov = 2 * Math.atan(0.45 / dz) * 180 / Math.PI;
+    const dir = fwdA.clone().setY(0).normalize();
+    const camPos = hcA.clone().addScaledVector(dir, dz).add(V(0, 0.04, 0));
+    look(camPos, hcA.clone().add(V(0, -0.06 * u, 0)), fov, -0.08 * u);
+    dofOn = [dz, 0.014];
   } else {
-    look(V(lerp(0.2, -0.8, u), lerp(1.9, 2.8, u), lerp(ZD + 4.4, ZD + 6.0, u)), V(0, FY + 1.0, ZD - 0.5), 46);
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    look(V(mid.x + lerp(0.4, -0.6, u), FY + 1.85, mid.z + lerp(4.2, 5.6, u)), V(mid.x, FY + 1.1, mid.z), 46);
   }
 }
 
