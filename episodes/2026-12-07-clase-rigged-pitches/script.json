@@ -1,0 +1,38 @@
+{
+  "topic": "MLB Closer Emmanuel Clase Found Guilty in Pitch-Rigging Trial",
+  "sourceUrl": "https://www.theguardian.com/sport/2026/dec/07/emmanuel-clase-guilty-verdict",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "An All-Star baseball pitcher just got convicted in federal court for intentionally throwing terrible pitches."
+    },
+    {
+      "id": "ctx",
+      "vo": "Between twenty twenty-three and twenty twenty-five, Cleveland closer Emmanuel Clase rigged eighteen individual pitches for sports gamblers."
+    },
+    {
+      "id": "mock",
+      "vo": "Hold on. How do you even get caught? Just say your hand slipped."
+    },
+    {
+      "id": "reply",
+      "vo": "You would think so. Until prosecutors read his text messages."
+    },
+    {
+      "id": "twist",
+      "vo": "Clase tipped off bettors beforehand using coded cockfighting words to signal exactly when he would spike a pitch."
+    },
+    {
+      "id": "analogy",
+      "vo": "Micro prop bets let people wager on one single pitch, which is like letting a waiter bet on whether he drops your soup."
+    },
+    {
+      "id": "verdict",
+      "vo": "On December seventh, twenty twenty-six, a Brooklyn jury found him guilty on all counts — the first active MLB player criminally convicted for betting."
+    },
+    {
+      "id": "loop",
+      "vo": "Proving that if you rig a throw, never leave a group chat receipt... because..."
+    }
+  ]
+}

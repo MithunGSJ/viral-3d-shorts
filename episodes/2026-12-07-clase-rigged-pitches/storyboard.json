@@ -1,0 +1,158 @@
+{
+  "set": "office",
+  "look": "cinematic",
+  "defaultBoard": {
+    "badge": "BREAKING · DEC 7, 2026",
+    "title": "MLB Star Convicted Over Rigged Pitches",
+    "stat": "18 PITCHES",
+    "subtitle": "Federal wire fraud & bribery verdict",
+    "accent": "#ef4444"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#2f3542",
+      "jacket2": "#1f2430",
+      "pattern": ["vest", "#252a35"],
+      "details": ["tie", "vestBtn", "hanky"],
+      "tieCol": "#c8352f",
+      "hankyCol": "#f2cf2c",
+      "x": 2.1,
+      "z": -23.45,
+      "ry": 0
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#ee7a10",
+      "jacket2": "#b85a08",
+      "pattern": ["plaid", "#c95f06"],
+      "details": ["buttons"],
+      "btn": "#6a3208",
+      "hat": "cap",
+      "hatCol": "#e43a2a",
+      "x": -2.1,
+      "z": -23.45,
+      "ry": 0.4
+    },
+    {
+      "id": "analyst",
+      "jacket": "#2fa36b",
+      "jacket2": "#23805a",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#f2cf2c",
+      "x": 6.2,
+      "z": -23.45,
+      "ry": -0.5
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "host" },
+      "board": {
+        "badge": "BREAKING · DEC 7, 2026",
+        "title": "All-Star Pitcher Convicted of Rigging Pitches",
+        "stat": "GUILTY",
+        "subtitle": "Brooklyn Federal Trial Verdict",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
+        "skeptic": { "pose": "type", "mood": "calm" },
+        "analyst": { "pose": "type", "mood": "calm" }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "ots_board", "target": "host" },
+      "board": {
+        "badge": "COURT EVIDENCE · 2023–2025",
+        "title": "Emmanuel Clase Manipulated Individual Pitches",
+        "stat": "18 PITCHES",
+        "subtitle": "Thrown slow or wild for prop bets",
+        "accent": "#f59e0b"
+      },
+      "cast": {
+        "host": { "pose": "point", "mood": "serioust", "ry": 3.14, "lipSyncLine": "ctx" },
+        "skeptic": { "pose": "idle", "mood": "listen", "faceTo": "host" },
+        "analyst": { "pose": "idle", "mood": "listen", "faceTo": "host" }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "calm", "faceTo": "skeptic" },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "faceTo": "host", "bubble": "?" },
+        "analyst": { "pose": "laugh", "mood": "grin", "faceTo": "skeptic" }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "hero_push", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
+        "skeptic": { "pose": "idle", "mood": "listen", "faceTo": "host" },
+        "analyst": { "pose": "idle", "mood": "serious", "faceTo": "host" }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "whip_pan", "target": "host", "toTarget": "skeptic" },
+      "board": {
+        "badge": "SMOKING GUN",
+        "title": "Coded Cockfighting Texts Sent to Bettors",
+        "stat": "EXPOSED",
+        "subtitle": "Direct digital trail to kickbacks",
+        "accent": "#38bdf8"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
+        "skeptic": { "pose": "facepalm", "mood": "wide", "faceTo": "host", "bubble": "!" },
+        "analyst": { "pose": "panic", "mood": "wide", "faceTo": "host" }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "analyst" },
+      "board": {
+        "badge": "HOW PROP BETS WORK",
+        "title": "Betting On One Single Pitch Outcome",
+        "stat": "1 PITCH",
+        "subtitle": "Ball vs strike = instant payout",
+        "accent": "#a855f7"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "faceTo": "analyst" },
+        "skeptic": { "pose": "idle", "mood": "pale", "faceTo": "host" },
+        "analyst": { "pose": "shrug", "mood": "wide", "faceTo": "host" }
+      }
+    },
+    {
+      "lineId": "verdict",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "HISTORIC VERDICT",
+        "title": "Guilty: Wire Fraud, Bribery & Laundering",
+        "stat": "ALL COUNTS",
+        "subtitle": "1st active MLB player convicted",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "faceTo": "skeptic" },
+        "skeptic": { "pose": "panic", "mood": "pale", "faceTo": "host", "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "wide", "faceTo": "skeptic" }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm" },
+        "skeptic": { "pose": "facepalm", "mood": "pale" },
+        "analyst": { "pose": "shrug", "mood": "flat" }
+      }
+    }
+  ]
+}
