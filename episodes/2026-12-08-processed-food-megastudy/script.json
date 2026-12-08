@@ -1,0 +1,41 @@
+{
+  "title": "8.8 Million-Person Study Shows What One Daily Snack Bag Costs",
+  "description": "A massive meta-analysis of 8,819,894 participants across 51 studies published in BMJ Group's Family Medicine and Community Health linked ultra-processed foods to 8 major health risks — and showed that every extra 100 grams per day (about one 3.5-oz bag of corn chips) was tied to a 14% higher risk of cardiovascular events.\n\nPractical takeaway: Swap even one packaged snack bag a day for whole food.\nSource: BMJ Group / ScienceDaily\n\n#Shorts #HealthScience #Nutrition #UltraProcessedFood #Wellness #3DAnimation",
+  "category": "Health & Science",
+  "topic": "8.8 Million-Person BMJ Ultra-Processed Food Study",
+  "sourceUrl": "https://www.bmj.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "A new study tracking 8.8 million people just put an exact price tag on adding one daily bag of chips."
+    },
+    {
+      "id": "ctx",
+      "vo": "Researchers pooled 51 long-term studies in a BMJ Group journal to test ultra-processed foods across eight major diseases."
+    },
+    {
+      "id": "mock",
+      "vo": "Hold on. Everybody eats packaged snacks. One little bag a day cannot even move the needle."
+    },
+    {
+      "id": "reply",
+      "vo": "That is what people thought until the dose math came back."
+    },
+    {
+      "id": "twist",
+      "vo": "Every extra 100 grams a day jumped heart risk by 14 percent, and high intake showed 31 percent higher digestive risk."
+    },
+    {
+      "id": "analogy",
+      "vo": "One hundred grams is literally one three-and-a-half ounce bag of corn chips quietly stacking interest on your heart."
+    },
+    {
+      "id": "action",
+      "vo": "High intake also tied to 27 percent higher anxiety and depression risk, plus 24 percent higher diabetes risk."
+    },
+    {
+      "id": "loop",
+      "vo": "So swapping out just that one afternoon bag buys real protection... unless you ignore..."
+    }
+  ]
+}

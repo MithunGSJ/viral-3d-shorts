@@ -1,0 +1,41 @@
+{
+  "title": "Check Your Pantry: 22 Store-Brand Cereals Recalled Over Choking Risk",
+  "description": "Post Consumer Brands recalled 22 cereal varieties sold nationwide under brands like Great Value, Millville, Malt-O-Meal, Amazon Grocery, Wegmans, and Harris Teeter due to hard, compressed clumps linked to choking and dental injury reports.\n\nWhat to check: Look at the 'Best If Used By' date code — if it contains PC or PD, do not eat it; discard or return it for a full refund.\nSources: FDA, Post Consumer Brands\n\n#Shorts #FoodRecall #SafetyAlert #Grocery #ConsumerAlert #3DAnimation",
+  "category": "Food Safety & Household Recalls",
+  "topic": "Post Consumer Brands Nationwide 22-Cereal Recall (Codes PC & PD)",
+  "sourceUrl": "https://www.postconsumerbrands.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "Twenty-two popular breakfast cereals just got recalled nationwide because rock-hard clumps can crack teeth or choke you."
+    },
+    {
+      "id": "ctx",
+      "vo": "Post Consumer Brands issued the alert after five injury reports, including three choking scares and two dental damage complaints."
+    },
+    {
+      "id": "mock",
+      "vo": "Nice try. I buy cheap store-brand bags, not name-brand boxes, so I am fine."
+    },
+    {
+      "id": "reply",
+      "vo": "Yeah, about that. Store brands are literally the ones getting pulled."
+    },
+    {
+      "id": "twist",
+      "vo": "Great Value at Walmart, Millville at Aldi, Malt-O-Meal, Amazon Grocery, and Wegmans all shared that faulty cutter line."
+    },
+    {
+      "id": "analogy",
+      "vo": "Skipping the box check is like biting into a bowl of crispy pebbles disguised as berry cereal."
+    },
+    {
+      "id": "action",
+      "vo": "Check the Best If Used By stamp on your bag right now. If the code says PC or PD, toss it or get a refund."
+    },
+    {
+      "id": "loop",
+      "vo": "Because nobody wants a dentist bill from breakfast... right before..."
+    }
+  ]
+}

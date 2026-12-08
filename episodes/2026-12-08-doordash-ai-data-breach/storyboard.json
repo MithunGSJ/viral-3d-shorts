@@ -1,0 +1,144 @@
+{
+  "set": "office",
+  "look": "cinematic",
+  "defaultBoard": {
+    "badge": "BREAKING BREACH · DEC 2026",
+    "title": "DoorDash AI-Enabled Data Leak",
+    "stat": "274M RECORDS",
+    "subtitle": "US · Canada · Australia · New Zealand",
+    "accent": "#ef4444"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#0284c7",
+      "jacket2": "#0369a1",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#facc15",
+      "cap": "#0f172a",
+      "x": 0.9,
+      "z": -21.2,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#e11d48",
+      "jacket2": "#9f1239",
+      "pattern": ["plaid", "#be123c"],
+      "details": ["buttons"],
+      "btn": "#4c0519",
+      "moust": true,
+      "x": -0.9,
+      "z": -21.2,
+      "ry": 0.35
+    },
+    {
+      "id": "security",
+      "jacket": "#1e293b",
+      "jacket2": "#0f172a",
+      "pattern": ["vest", "#334155"],
+      "details": ["tie", "vestBtn", "hanky"],
+      "tieCol": "#ef4444",
+      "hankyCol": "#38bdf8",
+      "x": 2.35,
+      "z": -21.5,
+      "ry": -0.45
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "PRIVACY ALERT · DEC 8, 2026",
+        "title": "274M DoorDash Records Hit By AI Hack",
+        "stat": "274M",
+        "subtitle": "Passwords & bank cards NOT accessed",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.35 },
+        "security": { "pose": "idle", "mood": "serious", "ry": -0.45 }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "hero_push", "target": "security" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "listen", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "security": { "pose": "talk", "mood": "serioust", "lipSyncLine": "ctx", "ry": -0.32 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "calm", "ry": -0.35 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "security": { "pose": "idle", "mood": "squint", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "whip_pan", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.22 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.28 },
+        "security": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "ots_board", "target": "security" },
+      "board": {
+        "badge": "EXPOSED USER DATA",
+        "title": "Names · Phones · Emails · Home Addresses",
+        "stat": "ADDRESSES",
+        "subtitle": "Real drop-off locations cannot be reset",
+        "accent": "#facc15"
+      },
+      "cast": {
+        "host": { "pose": "idle", "mood": "serious", "x": 3.4, "z": -22.2, "ry": -0.4 },
+        "skeptic": { "pose": "panic", "mood": "wide", "x": -0.7, "z": -21.2, "ry": 0.45, "bubble": "!" },
+        "security": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.38, "lipSyncLine": "twist" }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.8, "z": -21.2, "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -21.2, "ry": 0.25 },
+        "security": { "pose": "idle", "mood": "calm", "x": 2.35, "z": -21.5, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "PHISHING DEFENSE",
+        "title": "Don't Trust Texts Citing Your Street Address",
+        "stat": "VERIFY IN APP",
+        "subtitle": "Scammers spoof DoorDash & restaurants",
+        "accent": "#38bdf8"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "pale", "ry": 0.14, "bubble": "!" },
+        "security": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "security": { "pose": "shrug", "mood": "flat", "ry": -0.32 }
+      }
+    }
+  ]
+}

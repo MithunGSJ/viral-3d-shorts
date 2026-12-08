@@ -1,0 +1,41 @@
+{
+  "title": "Why Your Next Budget Phone Costs 30% More Because of AI",
+  "description": "IDC forecasts show AI data center contracts are locking up roughly 50% of global DRAM and NAND memory supply, pushing smartphone memory costs up 350% to 400% year-over-year. Brands are raising phone prices 10% to 30% while budget phones under $200 shrink, and relief isn't expected until the second half of 2028.\n\nSource: IDC Worldwide Quarterly Mobile Phone Tracker\n\n#Shorts #TechNews #Smartphone #AI #ConsumerAlert #3DAnimation",
+  "category": "Tech, AI & Phones",
+  "topic": "AI Data Centers Causing 10-30% Smartphone Price Spike (IDC Forecast)",
+  "sourceUrl": "https://www.idc.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "If you are waiting to buy a cheap phone next year, prices are jumping 10 to 30 percent because of AI."
+    },
+    {
+      "id": "ctx",
+      "vo": "AI data centers signed multiyear deals that locked up half of the entire planet's DRAM and NAND memory supply."
+    },
+    {
+      "id": "mock",
+      "vo": "Wait. Why does a chatbot server care about my budget phone? Just make more chips."
+    },
+    {
+      "id": "reply",
+      "vo": "Because chip factories sell to whoever pays more, and AI companies outbid every phone maker."
+    },
+    {
+      "id": "twist",
+      "vo": "Smartphone memory costs exploded 350 to 400 percent in one year, shrinking global phone shipments 14 percent."
+    },
+    {
+      "id": "analogy",
+      "vo": "It is like giant bakeries buying half the world's flour so a regular sandwich suddenly costs 30 percent extra."
+    },
+    {
+      "id": "action",
+      "vo": "IDC projects average phone prices jumping to $586, while under $200 models disappear until mid 2028."
+    },
+    {
+      "id": "loop",
+      "vo": "Meaning keeping your current phone healthy might save hundreds... at least until..."
+    }
+  ]
+}

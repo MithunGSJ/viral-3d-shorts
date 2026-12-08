@@ -1,0 +1,150 @@
+{
+  "set": "office",
+  "look": "cinematic",
+  "defaultBoard": {
+    "badge": "CONSUMER ALERT · DEC 2026",
+    "title": "Equifax $100M Settlement Cutoff Approaching",
+    "stat": "DEC 28",
+    "subtitle": "Claim ID + PIN required to get paid",
+    "accent": "#22c55e"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#1e3a5f",
+      "jacket2": "#13263f",
+      "pattern": ["vest", "#172d4a"],
+      "details": ["tie", "vestBtn", "hanky"],
+      "tieCol": "#22c55e",
+      "hankyCol": "#facc15",
+      "x": 0.9,
+      "z": -21.2,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#e07a22",
+      "jacket2": "#ad5a12",
+      "pattern": ["plaid", "#b96114"],
+      "details": ["buttons"],
+      "btn": "#5c2e08",
+      "x": -0.9,
+      "z": -21.2,
+      "ry": 0.35
+    },
+    {
+      "id": "analyst",
+      "jacket": "#2c7be5",
+      "jacket2": "#1b58ab",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#facc15",
+      "cap": "#1e293b",
+      "x": 2.35,
+      "z": -21.5,
+      "ry": -0.45
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "DEADLINE · DEC 28, 2026",
+        "title": "4 Million Consumers Eligible For Cash Payout",
+        "stat": "$95–$280",
+        "subtitle": "Equifax 2022 score glitch settlement",
+        "accent": "#22c55e"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.35, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "listen", "ry": -0.45 }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "ots_board", "target": "host" },
+      "board": {
+        "badge": "MAR 17 – APR 8, 2022",
+        "title": "Coding Bug Distorted Live Credit Scores",
+        "stat": "-20+ PTS",
+        "subtitle": "Sent wrong numbers to lenders",
+        "accent": "#f59e0b"
+      },
+      "cast": {
+        "host": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.38, "lipSyncLine": "ctx" },
+        "skeptic": { "pose": "idle", "mood": "listen", "x": -0.7, "z": -21.2, "ry": 0.48 },
+        "analyst": { "pose": "idle", "mood": "listen", "x": 3.4, "z": -22.2, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "calm", "ry": -0.35 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "analyst": { "pose": "idle", "mood": "flat", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "hero_push", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.22 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "analyst": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "whip_pan", "target": "host", "toTarget": "analyst" },
+      "board": {
+        "badge": "NON-REVERSIONARY FUND",
+        "title": "Largest FCRA Credit Reporting Settlement",
+        "stat": "$100M",
+        "subtitle": "Estimated $95 to $280 per valid claim",
+        "accent": "#22c55e"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.25 },
+        "skeptic": { "pose": "panic", "mood": "wide", "ry": 0.25, "bubble": "!" },
+        "analyst": { "pose": "point", "mood": "grin", "ry": -0.35 }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.8, "z": -21.2, "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -21.2, "ry": 0.28 },
+        "analyst": { "pose": "idle", "mood": "calm", "x": 2.35, "z": -21.5, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "ACTION NEEDED TODAY",
+        "title": "Find Your Claim ID + PIN Email or Postcard",
+        "stat": "DEC 28",
+        "subtitle": "Submit online or postmark before cutoff",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "wide", "ry": 0.12, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "wide", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.18 },
+        "analyst": { "pose": "shrug", "mood": "flat", "ry": -0.32 }
+      }
+    }
+  ]
+}

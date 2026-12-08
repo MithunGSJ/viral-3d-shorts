@@ -1,0 +1,34 @@
+[
+  {
+    "text": "PHONE PRICES +10% TO +30%",
+    "from": "hook",
+    "to": "ctx",
+    "y": 0.14,
+    "size": 78,
+    "color": "#ef4444"
+  },
+  {
+    "text": "AI TAKES 50% OF MEMORY",
+    "from": "ctx",
+    "to": "mock",
+    "y": 0.14,
+    "size": 80,
+    "color": "#38bdf8"
+  },
+  {
+    "text": "CHIP COSTS UP 350–400%",
+    "from": "twist",
+    "to": "analogy",
+    "y": 0.14,
+    "size": 80,
+    "color": "#facc15"
+  },
+  {
+    "text": "NO RELIEF UNTIL 2028",
+    "from": "action",
+    "to": "end",
+    "y": 0.14,
+    "size": 82,
+    "color": "#ef4444"
+  }
+]

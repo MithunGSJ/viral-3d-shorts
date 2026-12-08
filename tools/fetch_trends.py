@@ -1,10 +1,11 @@
-"""Fetch current viral and trending topics across multiple public sources.
+"""Fetch current viral and consumer-relevant trending topics across 5+ categories.
 
-Outputs a compact ranked list of topics (Google Trends daily RSS, Hacker News,
-Reddit popular/TIL/tech/worldnews, Wikipedia Current Events) for agent selection.
+Outputs ranked trending topics across Google Trends RSS, Google News category
+feeds (Business/Money, Food & Safety Recalls, Tech & AI, Health & Science,
+Entertainment/Scams), Hacker News, and Wikipedia Current Events.
 
 Usage:
-    python tools/fetch_trends.py [--limit 20] [--json]
+    python tools/fetch_trends.py [--limit 40] [--by-category] [--json]
 """
 
 from __future__ import annotations
@@ -13,10 +14,19 @@ import argparse
 import datetime
 import json
 import re
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-UA = {"User-Agent": "Mozilla/5.0 (compatible; ViralShortResearcher/1.0)"}
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ViralShortResearcher/1.0"}
+
+CONSUMER_CATEGORY_QUERIES: list[tuple[str, str]] = [
+    ("Money & Consumer Alerts", "settlement OR refund OR bank fee OR credit card OR IRS OR utility consumer alert"),
+    ("Food & Product Recalls", "FDA recall OR USDA recall OR CPSC recall consumer warning"),
+    ("Health & Science", "new study health risk OR FDA warning OR nutrition study"),
+    ("Tech, AI & Phones", "smartphone OR Android OR iPhone OR AI pricing OR data breach"),
+    ("Scams, Travel & Everyday", "scam warning OR airline rule OR viral consumer"),
+]
 
 
 def fetch_bytes(url: str, timeout: int = 12) -> bytes:
@@ -25,13 +35,13 @@ def fetch_bytes(url: str, timeout: int = 12) -> bytes:
         return resp.read()
 
 
-def from_google_trends(geo: str = "US") -> list[dict]:
+def from_google_trends(geo: str = "US", count: int = 10) -> list[dict]:
     items = []
     try:
         xml_bytes = fetch_bytes(f"https://trends.google.com/trending/rss?geo={geo}")
         root = ET.fromstring(xml_bytes)
         ns = {"ht": "https://trends.google.com/trending/rss"}
-        for item in root.findall("./channel/item")[:12]:
+        for item in root.findall("./channel/item")[:count]:
             title = (item.findtext("title") or "").strip()
             traffic = (item.findtext("ht:approx_traffic", namespaces=ns) or "").strip()
             news = item.find("ht:news_item", namespaces=ns)
@@ -44,17 +54,43 @@ def from_google_trends(geo: str = "US") -> list[dict]:
                 items.append(
                     {
                         "source": f"google_trends_{geo}",
+                        "category": "Viral Search Trends",
                         "title": title,
                         "detail": f"{traffic} | {headline}".strip(" |"),
                         "url": (item.findtext("link") or "").strip(),
                     }
                 )
     except Exception as exc:
-        items.append({"source": f"google_trends_{geo}", "error": str(exc)})
+        items.append({"source": f"google_trends_{geo}", "category": "Viral Search Trends", "error": str(exc)})
     return items
 
 
-def from_hacker_news(count: int = 10) -> list[dict]:
+def from_google_news(category: str, query: str, count: int = 6) -> list[dict]:
+    items = []
+    try:
+        q = urllib.parse.quote(f"{query} when:2d")
+        url = f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
+        xml_bytes = fetch_bytes(url)
+        root = ET.fromstring(xml_bytes)
+        for item in root.findall("./channel/item")[:count]:
+            title = (item.findtext("title") or "").strip()
+            pub = (item.findtext("pubDate") or "").strip()
+            if title:
+                items.append(
+                    {
+                        "source": "google_news",
+                        "category": category,
+                        "title": title,
+                        "detail": pub,
+                        "url": (item.findtext("link") or "").strip(),
+                    }
+                )
+    except Exception as exc:
+        items.append({"source": "google_news", "category": category, "error": str(exc)})
+    return items
+
+
+def from_hacker_news(count: int = 8) -> list[dict]:
     items = []
     try:
         ids = json.loads(
@@ -68,6 +104,7 @@ def from_hacker_news(count: int = 10) -> list[dict]:
                 items.append(
                     {
                         "source": "hacker_news",
+                        "category": "Tech, AI & Phones",
                         "title": story["title"],
                         "detail": f"score={story.get('score', 0)}, comments={story.get('descendants', 0)}",
                         "url": story.get("url")
@@ -75,41 +112,17 @@ def from_hacker_news(count: int = 10) -> list[dict]:
                     }
                 )
     except Exception as exc:
-        items.append({"source": "hacker_news", "error": str(exc)})
+        items.append({"source": "hacker_news", "category": "Tech, AI & Phones", "error": str(exc)})
     return items
 
 
-def from_reddit(subreddit: str, count: int = 8) -> list[dict]:
+def from_wikipedia_most_read(count: int = 8) -> list[dict]:
     items = []
     try:
-        data = json.loads(
-            fetch_bytes(f"https://www.reddit.com/r/{subreddit}/hot.json?limit={count}")
-        )
-        for child in data.get("data", {}).get("children", []):
-            d = child.get("data", {})
-            if d.get("stickied"):
-                continue
-            items.append(
-                {
-                    "source": f"reddit/r/{subreddit}",
-                    "title": d.get("title", ""),
-                    "detail": f"upvotes={d.get('score', 0)}, comments={d.get('num_comments', 0)}",
-                    "url": f"https://www.reddit.com{d.get('permalink', '')}",
-                }
-            )
-    except Exception as exc:
-        items.append({"source": f"reddit/r/{subreddit}", "error": str(exc)})
-    return items
-
-
-def from_wikipedia_most_read() -> list[dict]:
-    items = []
-    try:
-        # Try yesterday UTC (featured feed populates after UTC midnight)
         d = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)
         url = f"https://api.wikimedia.org/feed/v1/wikipedia/en/featured/{d:%Y/%m/%d}"
         data = json.loads(fetch_bytes(url))
-        for art in data.get("mostread", {}).get("articles", [])[:10]:
+        for art in data.get("mostread", {}).get("articles", [])[:count]:
             title = art.get("normalizedtitle") or art.get("title", "")
             if title in ("Main_Page", "Special:Search"):
                 continue
@@ -117,39 +130,57 @@ def from_wikipedia_most_read() -> list[dict]:
             items.append(
                 {
                     "source": "wikipedia_mostread",
+                    "category": "Culture & Curious Topics",
                     "title": title,
                     "detail": f"views={art.get('views', 0)} | {extract}",
                     "url": art.get("content_urls", {}).get("desktop", {}).get("page", ""),
                 }
             )
     except Exception as exc:
-        items.append({"source": "wikipedia_mostread", "error": str(exc)})
+        items.append({"source": "wikipedia_mostread", "category": "Culture & Curious Topics", "error": str(exc)})
     return items
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Fetch live viral/trending topics")
+    ap = argparse.ArgumentParser(description="Fetch live viral/trending consumer topics")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--limit", type=int, default=40)
+    ap.add_argument("--by-category", action="store_true", help="Group output by consumer category")
+    ap.add_argument("--geo", default="US", help="Google Trends country code (e.g. US, IN, GB)")
+    ap.add_argument("--limit", type=int, default=45)
     args = ap.parse_args()
 
     results = []
-    results.extend(from_google_trends("US"))
+    results.extend(from_google_trends(args.geo, 10))
+    for cat, query in CONSUMER_CATEGORY_QUERIES:
+        results.extend(from_google_news(cat, query, 5))
     results.extend(from_hacker_news(8))
-    for sub in ("popular", "todayilearned", "Damnthatsinteresting"):
-        results.extend(from_reddit(sub, 6))
-    results.extend(from_wikipedia_most_read())
+    results.extend(from_wikipedia_most_read(8))
     results = results[: args.limit]
 
     if args.json:
         print(json.dumps(results, indent=2, ensure_ascii=False))
         return
 
+    if args.by_category:
+        grouped: dict[str, list[dict]] = {}
+        for item in results:
+            grouped.setdefault(item.get("category", "Other"), []).append(item)
+        for cat, items in grouped.items():
+            print(f"\n=== {cat} ===")
+            for idx, item in enumerate(items, 1):
+                if "error" in item:
+                    print(f"  [ERROR] {item['source']}: {item['error']}")
+                    continue
+                print(f"  {idx}. [{item['source']}] {item['title']}")
+                if item.get("detail"):
+                    print(f"     {item['detail']}")
+        return
+
     for idx, item in enumerate(results, 1):
         if "error" in item:
             print(f"[{item['source']}] ERROR: {item['error']}")
             continue
-        print(f"{idx:2d}. [{item['source']}] {item['title']}")
+        print(f"{idx:2d}. [{item['category']} | {item['source']}] {item['title']}")
         if item.get("detail"):
             print(f"    {item['detail']}")
         if item.get("url"):

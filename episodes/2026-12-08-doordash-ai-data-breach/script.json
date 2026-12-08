@@ -1,0 +1,41 @@
+{
+  "title": "274 Million DoorDash Records Leaked — Including Home Addresses",
+  "description": "DoorDash disclosed in December 2026 that attackers used automated AI-powered tools to breach customer data — impacting 274 million records across the US, Canada, Australia, and New Zealand. While passwords and payment cards were NOT taken, real names, email addresses, phone numbers, and physical delivery addresses were exposed.\n\nWatch out for fake DoorDash or local restaurant texts/calls citing your real address to steal logins.\nSources: TechCrunch, BleepingComputer, Have I Been Pwned\n\n#Shorts #DataBreach #DoorDash #CyberSecurity #ScamAlert #3DAnimation",
+  "category": "Scams, Privacy & Everyday Warnings",
+  "topic": "DoorDash 274M AI-Powered Data Breach Exposes Home Addresses",
+  "sourceUrl": "https://techcrunch.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "Two hundred seventy-four million DoorDash records just leaked, and hackers did not even want your password."
+    },
+    {
+      "id": "ctx",
+      "vo": "DoorDash revealed attackers used automated AI tools to pull customer records across four countries."
+    },
+    {
+      "id": "mock",
+      "vo": "Wait. If they missed my password and credit card, why should I even care?"
+    },
+    {
+      "id": "reply",
+      "vo": "Because what they actually stole is impossible to cancel."
+    },
+    {
+      "id": "twist",
+      "vo": "They took names, phone numbers, emails, and exact physical home and work delivery drop-off addresses."
+    },
+    {
+      "id": "analogy",
+      "vo": "You can reset a password in ten seconds, but you cannot click forgot my house when scammers text your street name."
+    },
+    {
+      "id": "action",
+      "vo": "Ignore urgent delivery texts or calls claiming a refund, even if they read your real address back to you."
+    },
+    {
+      "id": "loop",
+      "vo": "Because AI phishing works best when strangers already know your front door... and wait..."
+    }
+  ]
+}

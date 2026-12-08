@@ -1,0 +1,148 @@
+{
+  "set": "office",
+  "look": "dusk",
+  "defaultBoard": {
+    "badge": "IDC HARDWARE FORECAST",
+    "title": "Global AI Memory Crunch Hits Smartphones",
+    "stat": "+30% PRICE",
+    "subtitle": "DRAM & NAND capacity locked by data centers",
+    "accent": "#a855f7"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#4f46e5",
+      "jacket2": "#3730a3",
+      "details": ["hoodie"],
+      "hoodCol": "#6366f1",
+      "x": 0.9,
+      "z": -21.2,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#f59e0b",
+      "jacket2": "#b45309",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#111827",
+      "cap": "#0f172a",
+      "x": -0.9,
+      "z": -21.2,
+      "ry": 0.35
+    },
+    {
+      "id": "analyst",
+      "jacket": "#1f2937",
+      "jacket2": "#111827",
+      "pattern": ["pinstripe", "#374151"],
+      "details": ["tie", "vestBtn"],
+      "tieCol": "#a855f7",
+      "x": 2.35,
+      "z": -21.5,
+      "ry": -0.45
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "TECH PRICE ALERT · DEC 2026",
+        "title": "Budget Smartphones Facing 10–30% Hikes",
+        "stat": "+30%",
+        "subtitle": "Sub-$200 phones vanishing from lineups",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.35 },
+        "analyst": { "pose": "idle", "mood": "listen", "ry": -0.45 }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "ots_board", "target": "host" },
+      "board": {
+        "badge": "SUPPLY SQUEEZE",
+        "title": "AI Data Centers Claimed 50% Of Global RAM",
+        "stat": "50% GONE",
+        "subtitle": "Multiyear DRAM & NAND server lock-ins",
+        "accent": "#38bdf8"
+      },
+      "cast": {
+        "host": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.38, "lipSyncLine": "ctx" },
+        "skeptic": { "pose": "idle", "mood": "listen", "x": -0.7, "z": -21.2, "ry": 0.45 },
+        "analyst": { "pose": "idle", "mood": "listen", "x": 3.4, "z": -22.2, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "calm", "ry": -0.35 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "analyst": { "pose": "idle", "mood": "flat", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "hero_push", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.22 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "analyst": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "whip_pan", "target": "host", "toTarget": "analyst" },
+      "board": {
+        "badge": "COMPONENT SHOCK",
+        "title": "Phone Memory Costs Surged 350% To 400%",
+        "stat": "+400%",
+        "subtitle": "2026 global shipments dropping 14%",
+        "accent": "#facc15"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.25 },
+        "skeptic": { "pose": "panic", "mood": "wide", "ry": 0.25, "bubble": "!" },
+        "analyst": { "pose": "point", "mood": "wide", "ry": -0.35 }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.8, "z": -21.2, "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -21.2, "ry": 0.25 },
+        "analyst": { "pose": "idle", "mood": "calm", "x": 2.35, "z": -21.5, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "AVERAGE PRICE JUMPING",
+        "title": "$586 Avg Phone In 2026 · $682 In 2027",
+        "stat": "MID 2028",
+        "subtitle": "Earliest expected supply normalization",
+        "accent": "#a855f7"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "pale", "ry": 0.14, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "analyst": { "pose": "shrug", "mood": "flat", "ry": -0.32 }
+      }
+    }
+  ]
+}

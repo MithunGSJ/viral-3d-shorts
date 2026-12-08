@@ -1,0 +1,41 @@
+{
+  "title": "Equifax Owes Up to $280 — Claim Before Dec 28 or Lose It",
+  "description": "About 4 million U.S. consumers had credit scores miscalculated by an Equifax coding error between March 17 and April 8, 2022. Under the $100 million Fair Credit Reporting Act settlement, eligible people can claim an estimated $95 to $280 — but payouts are NOT automatic and claims close on December 28, 2026.\n\nAction: Check your inbox or mail for your Equifax settlement Claim ID and PIN before December 28, 2026.\nSources: ConsumerAffairs, Washington Times\n\n#Shorts #MoneyTips #CreditScore #Equifax #ConsumerAlert #3DAnimation",
+  "category": "Money & Consumer Alerts",
+  "topic": "Equifax $100M Credit Score Settlement Claim Deadline (Dec 28, 2026)",
+  "sourceUrl": "https://www.consumeraffairs.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "Four million people can claim up to $280 from Equifax right now, and the deadline hits December 28."
+    },
+    {
+      "id": "ctx",
+      "vo": "Back in spring 2022, an Equifax coding glitch quietly miscalculated real credit scores for three straight weeks."
+    },
+    {
+      "id": "mock",
+      "vo": "Wait. If I got an email notice, they just send the check automatically, right?"
+    },
+    {
+      "id": "reply",
+      "vo": "Nope. Not even close. If you do nothing, you get zero dollars."
+    },
+    {
+      "id": "twist",
+      "vo": "Equifax agreed to a $100 million fund, the biggest Fair Credit Reporting Act payout ever, paying roughly $95 to $280 per person."
+    },
+    {
+      "id": "analogy",
+      "vo": "Skipping the form is like leaving cash on an ATM counter because tapping accept felt annoying."
+    },
+    {
+      "id": "action",
+      "vo": "Search your email and mailbox for an Equifax Claim ID and PIN, then submit before December 28, 2026."
+    },
+    {
+      "id": "loop",
+      "vo": "Because after that cutoff closes, your payout disappears for good... just because..."
+    }
+  ]
+}

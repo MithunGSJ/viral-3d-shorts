@@ -1,0 +1,34 @@
+[
+  {
+    "text": "8.8 MILLION PEOPLE TRACKED",
+    "from": "hook",
+    "to": "ctx",
+    "y": 0.14,
+    "size": 78,
+    "color": "#38bdf8"
+  },
+  {
+    "text": "51 LONG-TERM STUDIES",
+    "from": "ctx",
+    "to": "mock",
+    "y": 0.14,
+    "size": 82,
+    "color": "#facc15"
+  },
+  {
+    "text": "+14% HEART RISK PER 100g",
+    "from": "twist",
+    "to": "analogy",
+    "y": 0.14,
+    "size": 78,
+    "color": "#ef4444"
+  },
+  {
+    "text": "+27% ANXIETY · +24% DIABETES",
+    "from": "action",
+    "to": "end",
+    "y": 0.14,
+    "size": 72,
+    "color": "#facc15"
+  }
+]

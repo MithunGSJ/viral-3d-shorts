@@ -1,0 +1,142 @@
+{
+  "set": "home",
+  "look": "bright",
+  "defaultBoard": {
+    "badge": "FDA RECALL · DEC 2026",
+    "title": "Post Brands Nationwide Cereal Alert",
+    "stat": "22 BRANDS",
+    "subtitle": "Choking & dental injury hazard",
+    "accent": "#ef4444"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#dc2626",
+      "jacket2": "#991b1b",
+      "details": ["hoodie"],
+      "hoodCol": "#ef4444",
+      "x": 0.9,
+      "z": -20.8,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#eab308",
+      "jacket2": "#a16207",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#1e293b",
+      "cap": "#2563eb",
+      "x": -0.9,
+      "z": -20.8,
+      "ry": 0.35
+    },
+    {
+      "id": "parent",
+      "jacket": "#334155",
+      "jacket2": "#1e293b",
+      "pattern": ["vest", "#475569"],
+      "details": ["tie", "vestBtn"],
+      "tieCol": "#f59e0b",
+      "moust": true,
+      "x": 2.35,
+      "z": -21.2,
+      "ry": -0.42
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "PANTRY WARNING · DEC 2026",
+        "title": "22 Breakfast Cereals Recalled Nationwide",
+        "stat": "CHOKING RISK",
+        "subtitle": "Hard compressed clumps from cutter defect",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "calm", "ry": 0.35 },
+        "parent": { "pose": "panic", "mood": "wide", "ry": -0.42, "bubble": "!" }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "hero_push", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serioust", "ry": -0.25 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "parent": { "pose": "idle", "mood": "pale", "ry": -0.42 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "flat", "ry": -0.3 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "parent": { "pose": "idle", "mood": "listen", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "whip_pan", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smugt", "ry": -0.24 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.28 },
+        "parent": { "pose": "facepalm", "mood": "pale", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "ots_board", "target": "host" },
+      "board": {
+        "badge": "STORE BRANDS INCLUDED",
+        "title": "Great Value · Millville · Malt-O-Meal · Amazon",
+        "stat": "CHECK BAG",
+        "subtitle": "Plus Wegmans, Harris Teeter & Mom's Best",
+        "accent": "#38bdf8"
+      },
+      "cast": {
+        "host": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.36, "lipSyncLine": "twist" },
+        "skeptic": { "pose": "idle", "mood": "pale", "x": -0.7, "z": -20.8, "ry": 0.45 },
+        "parent": { "pose": "idle", "mood": "wide", "x": 3.2, "z": -21.8, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "x": 0.85, "z": -20.8, "ry": -0.22 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -20.8, "ry": 0.25 },
+        "parent": { "pose": "idle", "mood": "flat", "x": 2.35, "z": -21.2, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "CHECK BEST-BY DATE",
+        "title": "Look For Lot Codes PC Or PD On The Package",
+        "stat": "PC / PD",
+        "subtitle": "Do not eat — discard or return for refund",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "wide", "ry": 0.14, "bubble": "!" },
+        "parent": { "pose": "wave", "mood": "wide", "ry": -0.38 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "parent": { "pose": "facepalm", "mood": "flat", "ry": -0.3 }
+      }
+    }
+  ]
+}

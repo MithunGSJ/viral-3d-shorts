@@ -348,9 +348,7 @@ if (SET_NAME !== 'outdoor') {
     await put('kenney', 'kitchenCabinet', 5.4, ZB + 0.55, 0);
     await put('kenney', 'kitchenStove', 6.3, ZB + 0.55, 0);
     await put('kenney', 'kitchenSink', 7.2, ZB + 0.55, 0);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.55), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
-    scr.position.set(2.2, FY + 2.4, ZB + 0.19); O.add(scr);
-    boardTarget = V(2.2, FY + 2.4, ZB + 0.19);
+    boardTarget = V(2.2, FY + 2.4, ZB + 0.18);
   } else {
     const DESKS = [-6.2, -2.1, 2.1, 6.2];
     for (const [i, x] of DESKS.entries()) {
