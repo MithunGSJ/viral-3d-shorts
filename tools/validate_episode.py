@@ -69,6 +69,11 @@ def main() -> None:
             raise SystemExit(f"Missing required file: {ep_dir / req}")
 
     script = json.loads((ep_dir / "script.json").read_text(encoding="utf-8"))
+    title = str(script.get("title") or script.get("topic") or "").strip()
+    if not title:
+        raise SystemExit("script.json must include a 'title' or 'topic'")
+    if len(title) > 100:
+        raise SystemExit(f"Video title is {len(title)} chars (keep <= 100 chars for Shorts/Drive)")
     lines = script.get("lines") or []
     if len(lines) < 2:
         raise SystemExit("script.json must contain at least 2 lines")

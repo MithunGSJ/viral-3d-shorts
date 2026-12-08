@@ -9,16 +9,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import wave
 from pathlib import Path
-
-import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
@@ -28,6 +26,8 @@ EPISODES_DIR = REPO_ROOT / "episodes"
 
 def generate_music_bed(out_wav: Path, duration: float, sr: int = 44100) -> None:
     """Synthesize a clean, subtle cinematic background pulse + pad with numpy."""
+    import numpy as np
+
     n = int(duration * sr)
     t = np.arange(n, dtype=np.float32) / sr
 
@@ -70,6 +70,73 @@ def run_step(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> No
     subprocess.run(cmd, cwd=str(cwd), env=env, check=True)
 
 
+def sanitize_filename(name: str, max_len: int = 95) -> str:
+    """Turn a video title into a clean cross-platform/Google Drive filename stem."""
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", name)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    if len(cleaned) > max_len:
+        cleaned = cleaned[:max_len].rsplit(" ", 1)[0].strip(" .") or cleaned[:max_len]
+    return cleaned or "short_video"
+
+
+def get_episode_metadata(script: dict, episode_slug: str) -> tuple[str, str]:
+    """Return (title, description) from script.json with clean fallbacks."""
+    title = str(script.get("title") or script.get("topic") or episode_slug).strip()
+    desc = str(script.get("description") or "").strip()
+    if not desc:
+        topic = str(script.get("topic") or title).strip()
+        summary_lines = " ".join(str(line.get("vo", "")).strip() for line in script.get("lines", []))
+        parts = [topic]
+        if summary_lines and summary_lines != topic:
+            parts.append(summary_lines)
+        source_url = str(script.get("sourceUrl") or "").strip()
+        if source_url:
+            parts.append(f"Source: {source_url}")
+        parts.append("#Shorts #Animation #3DAnimation")
+        desc = "\n\n".join(parts)
+    return title, desc
+
+
+def export_episode_assets(
+    ep_dir: Path, episode_slug: str, final_mp4: Path, out_dir: Path | None
+) -> dict[str, str]:
+    """Save <Video Title>.mp4 and matching <Video Title>.txt (Title + Description)."""
+    script = json.loads((ep_dir / "script.json").read_text(encoding="utf-8"))
+    title, description = get_episode_metadata(script, episode_slug)
+    stem = sanitize_filename(title)
+    txt_body = f"Title:\n{title}\n\nDescription:\n{description}\n"
+
+    out_dir_resolved = ep_dir / "out"
+    out_dir_resolved.mkdir(parents=True, exist_ok=True)
+    local_txt = out_dir_resolved / f"{stem}.txt"
+    local_txt.write_text(txt_body, encoding="utf-8")
+
+    manifest: dict[str, str] = {
+        "title": title,
+        "description": description,
+        "stem": stem,
+        "video": str(final_mp4),
+        "txt": str(local_txt),
+    }
+
+    if out_dir is not None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        dst_mp4 = out_dir / f"{stem}.mp4"
+        dst_txt = out_dir / f"{stem}.txt"
+        if final_mp4.resolve() != dst_mp4.resolve():
+            shutil.copy2(final_mp4, dst_mp4)
+        dst_txt.write_text(txt_body, encoding="utf-8")
+        manifest["video"] = str(dst_mp4)
+        manifest["txt"] = str(dst_txt)
+        print(f"Saved video to Drive/output: {dst_mp4}")
+        print(f"Saved info TXT to Drive/output: {dst_txt}")
+
+    (out_dir_resolved / "export_manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return manifest
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build complete 3D animated short episode")
     ap.add_argument("--episode", required=True, help="Folder name inside episodes/")
@@ -81,12 +148,22 @@ def main() -> None:
     ap.add_argument("--height", type=int, default=1920)
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--stills", nargs="*", type=float, default=None, help="Only render preview stills at these seconds")
-    ap.add_argument("--drive-dir", default="", help="Optional Google Drive folder to copy final.mp4")
+    ap.add_argument("--drive-dir", default="", help="Optional Google Drive folder to copy final <Title>.mp4 and <Title>.txt")
+    ap.add_argument("--export-only", action="store_true", help="Skip rendering and only export existing final.mp4 + <Title>.txt")
     args = ap.parse_args()
 
     ep_dir = EPISODES_DIR / args.episode
     if not ep_dir.exists():
         raise SystemExit(f"Episode folder not found: {ep_dir}")
+
+    final_mp4 = ep_dir / "final.mp4"
+    if args.export_only:
+        if not final_mp4.exists():
+            raise SystemExit(f"Cannot export: {final_mp4} does not exist yet")
+        export_episode_assets(
+            ep_dir, args.episode, final_mp4, Path(args.drive_dir) if args.drive_dir else None
+        )
+        return
 
     # 1. Voice + word timings (unless voice.wav + timing.json already exist and script.json isn't newer)
     script_file = ep_dir / "script.json"
@@ -188,12 +265,9 @@ def main() -> None:
     size_mb = final_mp4.stat().st_size / (1024 * 1024)
     print(f"Final video ready: {final_mp4} ({size_mb:.2f} MB)")
 
-    if args.drive_dir:
-        os.makedirs(args.drive_dir, exist_ok=True)
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        dst = Path(args.drive_dir) / f"{args.episode}_{stamp}.mp4"
-        shutil.copy2(final_mp4, dst)
-        print(f"Copied permanently to Drive: {dst}")
+    export_episode_assets(
+        ep_dir, args.episode, final_mp4, Path(args.drive_dir) if args.drive_dir else None
+    )
 
 
 if __name__ == "__main__":
