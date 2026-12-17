@@ -1,0 +1,41 @@
+{
+  "title": "Why Googling an Airline Help Number Can Call Scammers Right Now",
+  "description": "In a December 10, 2026 Fraud & Scams advisory, Google warned that scammers are hijacking real municipal and university (.edu) websites to hide fake PDF brochures filled with spoofed airline rebooking, package delivery, and bank fraud numbers.\n\nProtect yourself while traveling: NEVER call support numbers found inside random web PDFs — only use the airline's official app or the phone number on the back of your card.\nSources: Google Blog (Trust & Safety), Bitdefender\n\n#Shorts #ScamAlert #TravelTips #Google #CyberSafety #3DAnimation",
+  "category": "Scams, Travel & Everyday",
+  "topic": "Google Warns About Hijacked .edu & City Sites Serving Fake Airline Helplines",
+  "sourceUrl": "https://blog.google/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "If your holiday flight gets canceled and you search for the airline phone number, scammers may answer instead."
+    },
+    {
+      "id": "ctx",
+      "vo": "Google just warned that fraud rings are breaking into real city websites and college .edu domains to hide fake PDF flyers."
+    },
+    {
+      "id": "mock",
+      "vo": "Come on. Nobody opens random shady links when a flight gets delayed, right?"
+    },
+    {
+      "id": "reply",
+      "vo": "That is the trick. The link looks like a trusted university or government page."
+    },
+    {
+      "id": "twist",
+      "vo": "Hidden PDFs inside those hijacked sites list spoofed airline, delivery, and bank fraud numbers straight to scam call centers."
+    },
+    {
+      "id": "analogy",
+      "vo": "It is like someone swapping the emergency phone plaque inside a real airport wall for their own burner phone."
+    },
+    {
+      "id": "action",
+      "vo": "Never dial customer support from a search PDF. Open the official airline app or use the number on your bank card."
+    },
+    {
+      "id": "loop",
+      "vo": "Because panicked travelers are the easiest target in December... especially right after..."
+    }
+  ]
+}

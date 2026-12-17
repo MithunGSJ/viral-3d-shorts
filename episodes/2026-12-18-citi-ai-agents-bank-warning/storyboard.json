@@ -1,0 +1,142 @@
+{
+  "set": "office",
+  "look": "cinematic",
+  "defaultBoard": {
+    "badge": "BANK ALERT · DEC 2026",
+    "title": "Citi Warns Against AI Bank Access",
+    "stat": "100% LIABLE",
+    "subtitle": "Online User Agreement Section H update",
+    "accent": "#ef4444"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#0f172a",
+      "jacket2": "#020617",
+      "pattern": ["vest", "#1e293b"],
+      "details": ["tie", "vestBtn", "hanky"],
+      "tieCol": "#38bdf8",
+      "hankyCol": "#facc15",
+      "x": 0.9,
+      "z": -21.2,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#d97706",
+      "jacket2": "#92400e",
+      "details": ["hoodie"],
+      "hoodCol": "#f59e0b",
+      "cap": "#1e293b",
+      "x": -0.9,
+      "z": -21.2,
+      "ry": 0.35
+    },
+    {
+      "id": "analyst",
+      "jacket": "#059669",
+      "jacket2": "#065f46",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#facc15",
+      "x": 2.35,
+      "z": -21.5,
+      "ry": -0.45
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "MONEY WARNING · DEC 2026",
+        "title": "AI Bot Errors Count As Authorized Actions",
+        "stat": "$0 REFUND",
+        "subtitle": "Citi shifts AI transaction risk to customers",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.35, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "listen", "ry": -0.45 }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "hero_push", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serioust", "ry": -0.24 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "analyst": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "flat", "ry": -0.32 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "analyst": { "pose": "idle", "mood": "squint", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "whip_pan", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.22 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.28 },
+        "analyst": { "pose": "facepalm", "mood": "pale", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "ots_board", "target": "host" },
+      "board": {
+        "badge": "3 STRICT RULES",
+        "title": "No AI Logins · No Transfers · No Settings Edits",
+        "stat": "BLOCKED",
+        "subtitle": "Citi may cut third-party agent access anytime",
+        "accent": "#38bdf8"
+      },
+      "cast": {
+        "host": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.38, "lipSyncLine": "twist" },
+        "skeptic": { "pose": "panic", "mood": "wide", "x": -0.7, "z": -21.2, "ry": 0.45, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "listen", "x": 3.4, "z": -22.2, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.8, "z": -21.2, "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -21.2, "ry": 0.25 },
+        "analyst": { "pose": "idle", "mood": "calm", "x": 2.35, "z": -21.5, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "SAFE CHECKLIST",
+        "title": "Credit Card Buys OK · Keep Bank Logins Private",
+        "stat": "PROTECT",
+        "subtitle": "Remove AI access to checking or savings",
+        "accent": "#22c55e"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "pale", "ry": 0.14, "bubble": "!" },
+        "analyst": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "analyst": { "pose": "shrug", "mood": "flat", "ry": -0.32 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "title": "Citi Warns Customers: You Pay If an AI Agent Drains Your Bank",
+  "description": "Citi sent customers an urgent warning in December 2026 and updated its Online User Agreement: do NOT connect third-party AI agents to log in, transfer funds, or change security settings on your bank account. If an AI agent makes a mistake or moves money unexpectedly, the customer remains 100% liable.\n\nKeep bank logins away from autonomous AI tools.\nSource: Business Insider\n\n#Shorts #MoneyTips #Banking #AIAgents #PersonalFinance #3DAnimation",
+  "category": "Money & Consumer Alerts",
+  "topic": "Citi Tells Customers To Keep AI Agents Out of Bank Accounts",
+  "sourceUrl": "https://www.businessinsider.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "Citi just warned bank customers that if an AI agent empties your checking account by mistake, you eat the loss."
+    },
+    {
+      "id": "ctx",
+      "vo": "In December 2026, Citi emailed users and updated its rules banning AI tools from banking logins and transfers."
+    },
+    {
+      "id": "mock",
+      "vo": "Come on. If a bot goes rogue and sends money, the bank refunds unauthorized charges automatically."
+    },
+    {
+      "id": "reply",
+      "vo": "Not anymore. Under Section H, the bank treats your AI bot as you."
+    },
+    {
+      "id": "twist",
+      "vo": "They gave three strict bans: never let AI log into accounts, make transfers, or touch security settings."
+    },
+    {
+      "id": "analogy",
+      "vo": "Giving an AI bot your bank password is like handing a hyper toddler your debit card at an auction."
+    },
+    {
+      "id": "action",
+      "vo": "Citi allows normal credit card checkout buys, but lock down your actual bank login and change any shared password today."
+    },
+    {
+      "id": "loop",
+      "vo": "Because when customer support blames your own helper bot, nobody is refunding... not even..."
+    }
+  ]
+}

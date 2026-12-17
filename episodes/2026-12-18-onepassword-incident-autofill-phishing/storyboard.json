@@ -1,0 +1,149 @@
+{
+  "set": "office",
+  "look": "dusk",
+  "defaultBoard": {
+    "badge": "SECURITY REPORT · DEC 17",
+    "title": "1Password Backend Incident Explained",
+    "stat": "VAULTS SAFE",
+    "subtitle": "Employee GitHub account compromised",
+    "accent": "#38bdf8"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#2563eb",
+      "jacket2": "#1d4ed8",
+      "details": ["hoodie"],
+      "hoodCol": "#3b82f6",
+      "x": 0.9,
+      "z": -21.2,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#16a34a",
+      "jacket2": "#15803d",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#facc15",
+      "cap": "#0f172a",
+      "x": -0.9,
+      "z": -21.2,
+      "ry": 0.35
+    },
+    {
+      "id": "security",
+      "jacket": "#1e293b",
+      "jacket2": "#0f172a",
+      "pattern": ["pinstripe", "#334155"],
+      "details": ["tie", "vestBtn", "hanky"],
+      "tieCol": "#38bdf8",
+      "hankyCol": "#22c55e",
+      "x": 2.35,
+      "z": -21.5,
+      "ry": -0.45
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "ROOT CAUSE · DEC 17, 2026",
+        "title": "Compromised Employee GitHub Account",
+        "stat": "CI/CD HIT",
+        "subtitle": "Malicious backend pipeline download",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.35 },
+        "security": { "pose": "idle", "mood": "serious", "ry": -0.45 }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "hero_push", "target": "security" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "listen", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "security": { "pose": "talk", "mood": "serioust", "lipSyncLine": "ctx", "ry": -0.32 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "calm", "ry": -0.35 },
+        "skeptic": { "pose": "panic", "mood": "wide", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "security": { "pose": "idle", "mood": "calm", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "whip_pan", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "ZERO-KNOWLEDGE SAFE",
+        "title": "Vaults, Master Passwords & Secret Keys Safe",
+        "stat": "ENCRYPTED",
+        "subtitle": "Keys stayed strictly on user devices",
+        "accent": "#22c55e"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smugt", "ry": -0.22 },
+        "skeptic": { "pose": "idle", "mood": "calm", "ry": 0.28 },
+        "security": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "ots_board", "target": "security" },
+      "board": {
+        "badge": "ADMIN DATA EXPOSED",
+        "title": "Names · Sign-In Emails · User IDs · Tokens",
+        "stat": "PHISHING",
+        "subtitle": "Targeted recovery & invite scam risk",
+        "accent": "#facc15"
+      },
+      "cast": {
+        "host": { "pose": "idle", "mood": "serious", "x": 3.4, "z": -22.2, "ry": -0.4 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.7, "z": -21.2, "ry": 0.45, "bubble": "!" },
+        "security": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.38, "lipSyncLine": "twist" }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.8, "z": -21.2, "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "x": -0.9, "z": -21.2, "ry": 0.25 },
+        "security": { "pose": "idle", "mood": "calm", "x": 2.35, "z": -21.5, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "HARDENED RECOVERY",
+        "title": "Codes Expanded To 10 Chars · Check Senders",
+        "stat": "VERIFY FIRST",
+        "subtitle": "Ignore fake invite or recovery prompts",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "wide", "ry": 0.14, "bubble": "!" },
+        "security": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "security": { "pose": "idle", "mood": "flat", "ry": -0.32 }
+      }
+    }
+  ]
+}

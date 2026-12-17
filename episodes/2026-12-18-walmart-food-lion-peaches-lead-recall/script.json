@@ -1,0 +1,41 @@
+{
+  "title": "Nearly 20,000 Cans of Walmart Peaches Recalled Over Lead",
+  "description": "Pacific Coast Producers recalled 19,584 cans of 14.5-oz sliced yellow cling peaches in water (artificially sweetened / no sugar added) sold at Walmart (Great Value, UPC 078742115061) and Food Lion (UPC 035826111326) across 8 states (IL, NY, NC, OK, PA, TX, VA, WI) due to elevated lead levels (FDA Class II).\n\nCheck your pantry for Lot Code 9HS7206D20520929 and Best-If-Used-By Sep 1, 2028. Do not eat — return for a full refund or discard.\nSources: FDA, USA Today, WFAA\n\n#Shorts #FoodRecall #Walmart #SafetyAlert #LeadWarning #3DAnimation",
+  "category": "Food & Product Recalls",
+  "topic": "19,584 Cans of Walmart & Food Lion Peaches Recalled For Lead",
+  "sourceUrl": "https://www.fda.gov/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "Nearly 20,000 cans of sliced peaches sold at Walmart and Food Lion just got hit with an FDA lead recall."
+    },
+    {
+      "id": "ctx",
+      "vo": "Pacific Coast Producers pulled 1,224 Walmart cases and 408 Food Lion cases across eight states after elevated lead showed up."
+    },
+    {
+      "id": "mock",
+      "vo": "Wait. Canned fruit sits in pantries for years. Do people even check canned peaches for metal?"
+    },
+    {
+      "id": "reply",
+      "vo": "No, which is why the FDA just flagged these cans under a Class Two recall."
+    },
+    {
+      "id": "twist",
+      "vo": "It specifically hits 14.5-ounce no-sugar-added Great Value and Food Lion peaches dated September 1, 2028."
+    },
+    {
+      "id": "analogy",
+      "vo": "Leaving those in your cupboard is like keeping tiny lead weights disguised inside a healthy fruit snack."
+    },
+    {
+      "id": "action",
+      "vo": "Check the can bottom for lot code 9HS7206D20520929. Do not open it — return it for a full refund."
+    },
+    {
+      "id": "loop",
+      "vo": "Especially with 2028 expiration dates sitting quietly in the back row... right behind..."
+    }
+  ]
+}

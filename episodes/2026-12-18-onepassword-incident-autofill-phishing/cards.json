@@ -1,0 +1,34 @@
+[
+  {
+    "text": "1PASSWORD DEC 17 DISCLOSURE",
+    "from": "hook",
+    "to": "ctx",
+    "y": 0.14,
+    "size": 76,
+    "color": "#38bdf8"
+  },
+  {
+    "text": "VAULTS & PASSWORDS SAFE",
+    "from": "reply",
+    "to": "twist",
+    "y": 0.14,
+    "size": 78,
+    "color": "#22c55e"
+  },
+  {
+    "text": "NAMES · EMAILS · TOKENS LEAKED",
+    "from": "twist",
+    "to": "analogy",
+    "y": 0.14,
+    "size": 72,
+    "color": "#facc15"
+  },
+  {
+    "text": "WATCH FOR FAKE RESET EMAILS",
+    "from": "action",
+    "to": "end",
+    "y": 0.14,
+    "size": 72,
+    "color": "#ef4444"
+  }
+]

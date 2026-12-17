@@ -1,0 +1,34 @@
+[
+  {
+    "text": "FAKE AIRLINE HELP NUMBERS",
+    "from": "hook",
+    "to": "ctx",
+    "y": 0.14,
+    "size": 78,
+    "color": "#ef4444"
+  },
+  {
+    "text": "HIJACKED .EDU & CITY SITES",
+    "from": "ctx",
+    "to": "mock",
+    "y": 0.14,
+    "size": 76,
+    "color": "#facc15"
+  },
+  {
+    "text": "HIDDEN PDFs → SCAM CALL CENTERS",
+    "from": "twist",
+    "to": "analogy",
+    "y": 0.14,
+    "size": 70,
+    "color": "#38bdf8"
+  },
+  {
+    "text": "USE OFFICIAL APP OR CARD BACK",
+    "from": "action",
+    "to": "end",
+    "y": 0.14,
+    "size": 74,
+    "color": "#22c55e"
+  }
+]

@@ -1,0 +1,142 @@
+{
+  "set": "home",
+  "look": "cinematic",
+  "defaultBoard": {
+    "badge": "FDA SAFETY UPDATE",
+    "title": "Class-Wide GLP-1 NAION Eye Warning",
+    "stat": "ALL GLP-1s",
+    "subtitle": "Ozempic · Wegovy · Mounjaro · Zepbound",
+    "accent": "#38bdf8"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#0e7490",
+      "jacket2": "#155e75",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#38bdf8",
+      "x": 0.9,
+      "z": -20.8,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#9333ea",
+      "jacket2": "#6b21a8",
+      "details": ["hoodie"],
+      "hoodCol": "#a855f7",
+      "cap": "#0f172a",
+      "x": -0.9,
+      "z": -20.8,
+      "ry": 0.35
+    },
+    {
+      "id": "doctor",
+      "jacket": "#f8fafc",
+      "jacket2": "#cbd5e1",
+      "pattern": ["vest", "#475569"],
+      "details": ["tie", "vestBtn", "hanky"],
+      "tieCol": "#ef4444",
+      "hankyCol": "#38bdf8",
+      "x": 2.35,
+      "z": -21.2,
+      "ry": -0.42
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "FDA DRUG SAFETY LABEL",
+        "title": "Vision-Loss Warning Added To GLP-1 Drugs",
+        "stat": "NAION RISK",
+        "subtitle": "Applies across entire GLP-1 medication class",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "calm", "ry": 0.35 },
+        "doctor": { "pose": "idle", "mood": "serious", "ry": -0.42 }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "hero_push", "target": "doctor" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "listen", "ry": -0.3 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "doctor": { "pose": "talk", "mood": "serioust", "lipSyncLine": "ctx", "ry": -0.32 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "calm", "ry": -0.32 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "doctor": { "pose": "idle", "mood": "squint", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "whip_pan", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.24 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.28 },
+        "doctor": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "ots_board", "target": "doctor" },
+      "board": {
+        "badge": "OPTIC NERVE CONDITION",
+        "title": "Sudden Painless Vision Drop In One Eye",
+        "stat": "WAKE SYMPTOM",
+        "subtitle": "Blurriness · blind spots · color distortion",
+        "accent": "#facc15"
+      },
+      "cast": {
+        "host": { "pose": "idle", "mood": "serious", "x": 3.2, "z": -21.8, "ry": -0.38 },
+        "skeptic": { "pose": "panic", "mood": "wide", "x": -0.7, "z": -20.8, "ry": 0.45, "bubble": "!" },
+        "doctor": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.36, "lipSyncLine": "twist" }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.85, "z": -20.8, "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -20.8, "ry": 0.25 },
+        "doctor": { "pose": "idle", "mood": "calm", "x": 2.35, "z": -21.2, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "PATIENT GUIDANCE",
+        "title": "Don't Stop On Your Own · Call Eye Doctor Fast",
+        "stat": "ACT EARLY",
+        "subtitle": "6.4 vs 3.8 events per 100k person-years",
+        "accent": "#22c55e"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "pale", "ry": 0.14, "bubble": "!" },
+        "doctor": { "pose": "idle", "mood": "serious", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "doctor": { "pose": "idle", "mood": "flat", "ry": -0.3 }
+      }
+    }
+  ]
+}

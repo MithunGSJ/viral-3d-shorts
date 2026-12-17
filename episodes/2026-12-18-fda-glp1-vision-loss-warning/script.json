@@ -1,0 +1,41 @@
+{
+  "title": "FDA Adds Vision-Loss Warning to Ozempic, Wegovy & All GLP-1s",
+  "description": "The FDA required a class-wide Warnings & Precautions update on all GLP-1 medications (Ozempic, Wegovy, Rybelsus, Mounjaro, Zepbound, Trulicity, Saxenda) regarding a rare but serious eye condition called NAION, which can cause sudden, painless vision loss in one eye.\n\nFDA advises patients NOT to stop taking medication without speaking to a doctor, but to seek immediate care if sudden vision changes appear.\nSources: FDA Drug Safety Communication, Harvard Health\n\n#Shorts #HealthNews #FDAWarning #Ozempic #GLP1 #VisionHealth #3DAnimation",
+  "category": "Health & Science",
+  "topic": "FDA Requires NAION Vision-Loss Label Warning on All GLP-1 Drugs",
+  "sourceUrl": "https://www.fda.gov/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "The FDA is ordering a brand-new vision-loss warning onto Ozempic, Wegovy, Mounjaro, and every GLP-1 medication."
+    },
+    {
+      "id": "ctx",
+      "vo": "After reviewing 126 trials covering 134,000 patients, regulators flagged a rare eye condition called NAION."
+    },
+    {
+      "id": "mock",
+      "vo": "Hold on. Everyone is taking those shots right now. How serious can one tiny label change be?"
+    },
+    {
+      "id": "reply",
+      "vo": "Rare does not mean harmless. Here is what NAION actually does."
+    },
+    {
+      "id": "twist",
+      "vo": "It cuts blood flow to the optic nerve, causing sudden, painless vision loss or blind spots in one eye upon waking."
+    },
+    {
+      "id": "analogy",
+      "vo": "Numbers rose from 3.8 to 6.4 cases per 100,000 patient-years — rare, like wearing a seatbelt for a tiny wreck risk."
+    },
+    {
+      "id": "action",
+      "vo": "The FDA says do not quit cold turkey, but call your doctor fast if sudden blurry vision hits one eye."
+    },
+    {
+      "id": "loop",
+      "vo": "Because ignoring painless morning vision changes can make the damage permanent... unless you catch..."
+    }
+  ]
+}

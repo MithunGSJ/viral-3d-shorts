@@ -1,0 +1,142 @@
+{
+  "set": "home",
+  "look": "bright",
+  "defaultBoard": {
+    "badge": "FDA CLASS II RECALL",
+    "title": "19,584 Cans of Peaches Pulled For Lead",
+    "stat": "19,584 CANS",
+    "subtitle": "Walmart Great Value & Food Lion (8 states)",
+    "accent": "#ef4444"
+  },
+  "cast": [
+    {
+      "id": "host",
+      "jacket": "#b91c1c",
+      "jacket2": "#7f1d1d",
+      "details": ["polo"],
+      "collarCol": "#ffffff",
+      "logoCol": "#facc15",
+      "x": 0.9,
+      "z": -20.8,
+      "ry": -0.32
+    },
+    {
+      "id": "skeptic",
+      "jacket": "#2563eb",
+      "jacket2": "#1d4ed8",
+      "pattern": ["hstripes", "#3b82f6"],
+      "details": ["buttons"],
+      "btn": "#1e3a8a",
+      "cap": "#f59e0b",
+      "x": -0.9,
+      "z": -20.8,
+      "ry": 0.35
+    },
+    {
+      "id": "shopper",
+      "jacket": "#475569",
+      "jacket2": "#334155",
+      "details": ["hoodie"],
+      "hoodCol": "#64748b",
+      "moust": true,
+      "x": 2.35,
+      "z": -21.2,
+      "ry": -0.42
+    }
+  ],
+  "shots": [
+    {
+      "lineId": "hook",
+      "cam": { "preset": "establish", "target": "skeptic", "toTarget": "host" },
+      "board": {
+        "badge": "PANTRY RECALL · DEC 2026",
+        "title": "Elevated Lead Found In Canned Peaches",
+        "stat": "LEAD RISK",
+        "subtitle": "IL · NY · NC · OK · PA · TX · VA · WI",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.32 },
+        "skeptic": { "pose": "idle", "mood": "calm", "ry": 0.35 },
+        "shopper": { "pose": "panic", "mood": "wide", "ry": -0.42, "bubble": "!" }
+      }
+    },
+    {
+      "lineId": "ctx",
+      "cam": { "preset": "hero_push", "target": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serioust", "ry": -0.24 },
+        "skeptic": { "pose": "idle", "mood": "listen", "ry": 0.35 },
+        "shopper": { "pose": "idle", "mood": "pale", "ry": -0.42 }
+      }
+    },
+    {
+      "lineId": "mock",
+      "cam": { "preset": "reaction", "target": "skeptic" },
+      "cast": {
+        "host": { "pose": "idle", "mood": "flat", "ry": -0.3 },
+        "skeptic": { "pose": "shrug", "mood": "smug", "lipSyncLine": "mock", "ry": 0.25, "bubble": "?" },
+        "shopper": { "pose": "idle", "mood": "listen", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "reply",
+      "cam": { "preset": "whip_pan", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.24 },
+        "skeptic": { "pose": "idle", "mood": "wide", "ry": 0.28 },
+        "shopper": { "pose": "facepalm", "mood": "pale", "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "twist",
+      "cam": { "preset": "ots_board", "target": "host" },
+      "board": {
+        "badge": "EXACT CANS AFFECTED",
+        "title": "14.5oz Sliced Peaches (No Sugar Added)",
+        "stat": "SEP 1 2028",
+        "subtitle": "UPC 078742115061 (GV) · 035826111326 (FL)",
+        "accent": "#38bdf8"
+      },
+      "cast": {
+        "host": { "pose": "point", "mood": "serioust", "x": 0.7, "z": -23.6, "ry": 0.36, "lipSyncLine": "twist" },
+        "skeptic": { "pose": "idle", "mood": "pale", "x": -0.7, "z": -20.8, "ry": 0.45 },
+        "shopper": { "pose": "idle", "mood": "wide", "x": 3.2, "z": -21.8, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "analogy",
+      "cam": { "preset": "two_shot", "target": "host", "toTarget": "skeptic" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "smug", "x": 0.85, "z": -20.8, "ry": -0.2 },
+        "skeptic": { "pose": "facepalm", "mood": "pale", "x": -0.9, "z": -20.8, "ry": 0.25 },
+        "shopper": { "pose": "idle", "mood": "flat", "x": 2.35, "z": -21.2, "ry": -0.4 }
+      }
+    },
+    {
+      "lineId": "action",
+      "cam": { "preset": "dolly_zoom", "target": "skeptic" },
+      "board": {
+        "badge": "CHECK LOT CODE",
+        "title": "Lot 9HS7206D20520929 On Can Bottom",
+        "stat": "REFUND",
+        "subtitle": "Return to Walmart/Food Lion or discard",
+        "accent": "#ef4444"
+      },
+      "cast": {
+        "host": { "pose": "talk", "mood": "serious", "ry": -0.28 },
+        "skeptic": { "pose": "panic", "mood": "wide", "ry": 0.14, "bubble": "!" },
+        "shopper": { "pose": "wave", "mood": "wide", "ry": -0.38 }
+      }
+    },
+    {
+      "lineId": "loop",
+      "cam": { "preset": "wide_outro", "target": "skeptic", "toTarget": "host" },
+      "cast": {
+        "host": { "pose": "talk", "mood": "calm", "ry": -0.2 },
+        "skeptic": { "pose": "shrug", "mood": "pale", "ry": 0.15 },
+        "shopper": { "pose": "facepalm", "mood": "flat", "ry": -0.3 }
+      }
+    }
+  ]
+}

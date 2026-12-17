@@ -1,0 +1,41 @@
+{
+  "title": "1Password Hacked Via Employee GitHub — Here Is What Actually Leaked",
+  "description": "On December 17, 2026, 1Password published the root cause of a security incident where attackers used a compromised employee GitHub account to push malicious code into backend pipelines. Customer names, sign-in emails, account IDs, and administrative/recovery tokens were exposed — though encrypted vaults, master passwords, and Secret Keys stayed completely safe.\n\nWatch out for fake 1Password recovery or account-invitation phishing emails.\nSources: 1Password Security Blog, TechRadar\n\n#Shorts #CyberSecurity #1Password #Privacy #DataBreach #3DAnimation",
+  "category": "Tech, AI & Phones",
+  "topic": "1Password Discloses Backend Incident Root Cause & Phishing Warning",
+  "sourceUrl": "https://1password.com/",
+  "lines": [
+    {
+      "id": "hook",
+      "vo": "1Password just disclosed on December 17 that hackers broke in through one employee GitHub account."
+    },
+    {
+      "id": "ctx",
+      "vo": "Attackers used that compromised developer login to sneak malicious code into backend build pipelines and pull customer records."
+    },
+    {
+      "id": "mock",
+      "vo": "Wait a second. Are my saved bank logins and passwords exposed right now?"
+    },
+    {
+      "id": "reply",
+      "vo": "Actually no. Your encrypted vault stayed locked on your device."
+    },
+    {
+      "id": "twist",
+      "vo": "But hackers still grabbed names, sign-in emails, user IDs, login timestamps, and recovery tokens."
+    },
+    {
+      "id": "analogy",
+      "vo": "It is like thieves failing to crack your safe, yet stealing your address book so they can mail fake bank letters."
+    },
+    {
+      "id": "action",
+      "vo": "1Password stretched recovery codes to ten characters, so reject any unexpected account-recovery or invite email right now."
+    },
+    {
+      "id": "loop",
+      "vo": "Because zero-knowledge security only protects your vault until scammers trick you into handing over..."
+    }
+  ]
+}
