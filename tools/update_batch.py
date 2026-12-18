@@ -1,4 +1,4 @@
-"""Update EPISODE_SLUGS in both colab_video_runner.ipynb notebooks and validate the batch.
+"""Update EPISODE_SLUGS in both colab_news_runner.ipynb notebooks and validate the batch.
 
 Usage (from workspace root):
     python claude-3d-animated-shorts/tools/update_batch.py --slugs slug1 slug2 ...
@@ -17,8 +17,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE_ROOT = REPO_ROOT.parent
 NOTEBOOKS = [
-    REPO_ROOT / "colab_video_runner.ipynb",
-    WORKSPACE_ROOT / "colab_video_runner.ipynb",
+    REPO_ROOT / "colab_news_runner.ipynb",
+    WORKSPACE_ROOT / "colab_news_runner.ipynb",
 ]
 VALIDATE_SCRIPT = REPO_ROOT / "tools" / "validate_episode.py"
 
