@@ -207,7 +207,8 @@ def normalize_hex(val: str | None, fallback: str = "#ef4444") -> str:
 
 
 def truncate_title(title: str, limit: int = 92) -> str:
-    t = re.sub(r"\s+", " ", (title or "").strip())
+    t = re.sub(r"\s*#Shorts\b", "", (title or ""), flags=re.IGNORECASE)
+    t = re.sub(r"\s+", " ", t).strip()
     if len(t) <= limit:
         return t
     cut = t[:limit].rsplit(" ", 1)[0].rstrip(" .,:;-")
@@ -269,7 +270,7 @@ def make_config(types_mod, *, tools=None, response_mime_type=None, response_sche
     return types_mod.GenerateContentConfig(**kwargs)
 
 
-def call_gemini(client, model: str, contents: str, config, pace_sec: float = 4.2, retries: int = 5):
+def call_gemini(client, model: str, contents: str, config, pace_sec: float = 4.2, retries: int = 7):
     last_exc: Exception | None = None
     candidates = [model] + [m for m in FALLBACK_MODELS if m != model]
     cur_model = model
@@ -287,6 +288,14 @@ def call_gemini(client, model: str, contents: str, config, pace_sec: float = 4.2
                 if candidates:
                     print(f"[gemini model fallback] {cur_model} unavailable -> switching to {candidates[0]}", flush=True)
                     cur_model = candidates[0]
+                    continue
+            if ("503" in msg or "UNAVAILABLE" in msg or "high demand" in msg.lower()) and attempt >= 2 and len(candidates) > 1:
+                nxt = next((m for m in candidates if m != cur_model), None)
+                if nxt:
+                    print(f"[gemini busy fallback] {cur_model} overloaded (503) -> trying {nxt}", flush=True)
+                    candidates = [m for m in candidates if m != cur_model] + [cur_model]
+                    cur_model = nxt
+                    time.sleep(3)
                     continue
             wait_s = min(60, 6 * (2 ** (attempt - 1)))
             if attempt < retries:
@@ -322,7 +331,12 @@ def research_topics(
             f"Today's date is {today_str} (region focus: {geo}).\n"
             f"You are selecting {count} major consumer-relevant viral/trending news stories for high-view YouTube Shorts, strictly 1 story per distinct category:\n"
             f"{cats_req}\n\n"
-            "Prioritize urgent stories where everyday viewers immediately think 'I need to check this or warn my family/friends' (bank/fee/payout deadlines, FDA/USDA/CPSC recalls with lot/date/brand details, high-impact health/longevity studies, major phone/AI/tech shifts affecting consumers, active scams or travel/privacy warnings).\n\n"
+            "Prioritize urgent, distinct stories where everyday viewers immediately think 'I need to check this or warn my family/friends':\n"
+            "- Category 1 (Money): bank rules, card fees, settlement payouts/deadlines, utility/tax alerts (NOT data breaches).\n"
+            "- Category 2 (Food & Household Recalls): FDA/USDA/CPSC recalls with brand/lot/date/state details.\n"
+            "- Category 3 (Health & Science): viral medical/nutrition studies, drug safety warnings, sleep/longevity.\n"
+            "- Category 4 (Consumer Tech & Prices): phone/OS/AI pricing, gadget flaws, major consumer outages (NOT generic corporate breaches).\n"
+            "- Category 5 (Scams, Privacy & Everyday): data breaches, phishing/phone scams, airline/travel consumer rules.\n\n"
             "Here are today's live feed candidates:\n"
             f"{trends_text}\n\n"
             "Use Google Search to fact-check each selected story right now. Verify exact organization/brand names, dates, numbers, codes/thresholds, consumer impact, and an authoritative source URL. Output clear numbered research dossiers."
@@ -576,7 +590,7 @@ def generate_episode_for_brief(
         f"Consumer Action: {brief.practical_action}\n"
         f"Source: {brief.source_name} ({brief.source_url})\n\n"
         "SCRIPT RULES:\n"
-        "- Title: punchy, curiosity/urgent consumer hook, <= 90 chars, no clickbait lies.\n"
+        "- Title: punchy, curiosity/urgent consumer hook, <= 90 chars, clean title without hashtags like #Shorts.\n"
         "- 8 short spoken lines using ids: hook, ctx, mock, reply, twist, analogy, action, loop.\n"
         "- Target ~145-195 total words (40-60 seconds). Never exceed 250 words.\n"
         "- Line 'mock': a skeptic doubts/mocks why it matters. Line 'analogy': 1 vivid everyday analogy. Line 'loop': ends with '...and nobody...' or '...not even...' for a seamless Shorts loop.\n"
