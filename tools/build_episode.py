@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -165,25 +166,44 @@ def main() -> None:
         )
         return
 
-    # 1. Voice + word timings (unless voice.wav + timing.json already exist and script.json isn't newer)
+    # 1. Voice + word timings (reuse cached voice.wav + timing.json if script/voice/rate unchanged)
     script_file = ep_dir / "script.json"
     timing_file = ep_dir / "timing.json"
     voice_file = ep_dir / "voice.wav"
+    meta_file = ep_dir / "out" / "voice_meta.json"
+    voice_sig = {
+        "script_sha": hashlib.sha256(script_file.read_bytes()).hexdigest(),
+        "voice": args.voice,
+        "rate": args.rate,
+        "target": args.target,
+    }
+    cache_hit = False
+    if voice_file.exists() and timing_file.exists() and meta_file.exists():
+        try:
+            cache_hit = json.loads(meta_file.read_text(encoding="utf-8")) == voice_sig
+        except Exception:
+            cache_hit = False
 
-    run_step(
-        [sys.executable, str(TOOLS_DIR / "tts_free.py"), "--script", "script.json", "--voice", args.voice, "--rate", args.rate],
-        cwd=ep_dir,
-    )
-    raw_timing = json.loads((ep_dir / "timing_raw.json").read_text(encoding="utf-8"))
-    raw_dur = float(raw_timing["duration"])
-    target = args.target if args.target > 0 else min(120.0, max(raw_dur, 12.0))
-    run_step(
-        [sys.executable, str(TOOLS_DIR / "fit.py"), "--target", f"{target:.2f}", "--max", "1.25", "--gap", "0.9"],
-        cwd=ep_dir,
-    )
+    if cache_hit:
+        print("Reusing cached voice.wav and timing.json", flush=True)
+    else:
+        run_step(
+            [sys.executable, str(TOOLS_DIR / "tts_free.py"), "--script", "script.json", "--voice", args.voice, "--rate", args.rate],
+            cwd=ep_dir,
+        )
+        raw_timing = json.loads((ep_dir / "timing_raw.json").read_text(encoding="utf-8"))
+        raw_dur = float(raw_timing["duration"])
+        target = args.target if args.target > 0 else min(120.0, max(raw_dur, 12.0))
+        run_step(
+            [sys.executable, str(TOOLS_DIR / "fit.py"), "--target", f"{target:.2f}", "--max", "1.25", "--gap", "0.9"],
+            cwd=ep_dir,
+        )
+        meta_file.parent.mkdir(parents=True, exist_ok=True)
+        meta_file.write_text(json.dumps(voice_sig, indent=2), encoding="utf-8")
+
     timing = json.loads(timing_file.read_text(encoding="utf-8"))
     dur = float(timing["duration"])
-    print(f"Episode duration: {dur:.2f}s")
+    print(f"Episode duration: {dur:.2f}s", flush=True)
 
     env = os.environ.copy()
     if os.path.exists("/tmp/10_nvidia.json") and env.get("WEBGL_SWIFTSHADER") != "1":

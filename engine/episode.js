@@ -209,7 +209,7 @@ function drawDisplay(ctx, tex, W, H, data = {}) {
   ctx.fillRect(0, 0, W, 68);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 34px Inter, system-ui, sans-serif';
-  ctx.fillText((data.badge || 'LIVE UPDATE').slice(0, 28), 26, 46);
+  ctx.fillText(String(data.badge || 'LIVE UPDATE'), 26, 46, W - 52);
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 46px Inter, system-ui, sans-serif';
@@ -228,12 +228,12 @@ function drawDisplay(ctx, tex, W, H, data = {}) {
   if (data.stat) {
     ctx.fillStyle = data.accent || '#facc15';
     ctx.font = 'bold 68px Inter, system-ui, sans-serif';
-    ctx.fillText(String(data.stat).slice(0, 18), 28, H - 82);
+    ctx.fillText(String(data.stat), 28, H - 82, W - 56);
   }
   if (data.subtitle) {
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '28px Inter, system-ui, sans-serif';
-    ctx.fillText(String(data.subtitle).slice(0, 42), 28, H - 30);
+    ctx.font = '26px Inter, system-ui, sans-serif';
+    ctx.fillText(String(data.subtitle), 28, H - 30, W - 56);
   }
   tex.needsUpdate = true;
 }

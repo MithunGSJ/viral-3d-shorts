@@ -23,6 +23,7 @@ import edge_tts
 
 DEFAULT_VOICE = os.environ.get("FREE_TTS_VOICE", "en-US-AndrewMultilingualNeural")
 DEFAULT_RATE = os.environ.get("FREE_TTS_RATE", "+6%")
+BACKUP_VOICES = ["en-US-BrianNeural", "en-US-GuyNeural", "en-US-ChristopherNeural"]
 LEAD_SECONDS = 0.30
 LINE_GAP_SECONDS = 0.14
 TAIL_SECONDS = 0.60
@@ -83,13 +84,15 @@ def align_words_to_boundaries(
 
 
 async def synth_line(
-    text: str, out_mp3: str, voice: str, rate: str, retries: int = 3
+    text: str, out_mp3: str, voice: str, rate: str, retries: int = 5
 ) -> list[tuple[str, float]]:
     """Synthesize a single line and collect (word, offset_seconds) boundaries with retries."""
     last_exc: Exception | None = None
+    candidates = [voice, voice, voice] + [v for v in BACKUP_VOICES if v != voice]
     for attempt in range(1, retries + 1):
+        try_voice = candidates[min(attempt - 1, len(candidates) - 1)]
         try:
-            comm = edge_tts.Communicate(text, voice=voice, rate=rate, boundary="WordBoundary")
+            comm = edge_tts.Communicate(text, voice=try_voice, rate=rate, boundary="WordBoundary")
             boundaries: list[tuple[str, float]] = []
             with open(out_mp3, "wb") as f:
                 async for chunk in comm.stream():
@@ -104,8 +107,8 @@ async def synth_line(
         except Exception as exc:
             last_exc = exc
             if attempt < retries:
-                print(f"[tts_free] retry {attempt}/{retries} after error: {exc}", flush=True)
-                await asyncio.sleep(1.5 * attempt)
+                print(f"[tts_free] retry {attempt}/{retries} (voice={try_voice}) after error: {exc}", flush=True)
+                await asyncio.sleep(1.2 * attempt)
     raise RuntimeError(f"edge-tts failed after {retries} attempts on line {text!r}: {last_exc}") from last_exc
 
 
@@ -175,6 +178,8 @@ async def build_voice(script_path: Path, voice: str, rate: str) -> None:
         in_idx = 1
 
         for idx, line in enumerate(raw_lines):
+            if idx > 0:
+                await asyncio.sleep(0.35)
             mp3_path = str(tmp_dir / f"line_{idx:03d}.mp3")
             wav_path = str(tmp_dir / f"line_{idx:03d}.wav")
             boundaries = await synth_line(line["vo"], mp3_path, voice, rate)
