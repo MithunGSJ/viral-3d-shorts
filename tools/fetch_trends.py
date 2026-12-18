@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import html
 import json
 import re
 import urllib.parse
@@ -75,14 +76,19 @@ def from_google_news(category: str, query: str, count: int = 6) -> list[dict]:
         for item in root.findall("./channel/item")[:count]:
             title = (item.findtext("title") or "").strip()
             pub = (item.findtext("pubDate") or "").strip()
+            raw_desc = html.unescape(item.findtext("description") or "")
+            desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw_desc)).strip()
+            detail = f"{pub} | {desc[:220]}".strip(" |")
+            src_el = item.find("source")
+            src_url = (src_el.attrib.get("url") if src_el is not None else "") or ""
             if title:
                 items.append(
                     {
                         "source": "google_news",
                         "category": category,
                         "title": title,
-                        "detail": pub,
-                        "url": (item.findtext("link") or "").strip(),
+                        "detail": detail,
+                        "url": src_url.strip() or (item.findtext("link") or "").strip(),
                     }
                 )
     except Exception as exc:

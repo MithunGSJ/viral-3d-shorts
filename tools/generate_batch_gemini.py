@@ -37,6 +37,9 @@ VALIDATE_SCRIPT = TOOLS_DIR / "validate_episode.py"
 sys.path.insert(0, str(TOOLS_DIR))
 import fetch_trends  # noqa: E402
 
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-lite-latest"]
+
 CATEGORIES_5 = [
     "Money & Consumer Alerts",
     "Food Safety & Household Recalls",
@@ -249,17 +252,42 @@ def collect_trends_text(geo: str, limit: int = 60) -> str:
     return "\n".join(lines).strip()
 
 
+def make_config(types_mod, *, tools=None, response_mime_type=None, response_schema=None, thinking_level=None):
+    """Build GenerateContentConfig compatible with Gemini 3.5+ (no custom temperature)."""
+    kwargs: dict = {}
+    if tools:
+        kwargs["tools"] = tools
+    if response_mime_type:
+        kwargs["response_mime_type"] = response_mime_type
+    if response_schema is not None:
+        kwargs["response_schema"] = response_schema
+    if thinking_level and hasattr(types_mod, "ThinkingConfig"):
+        try:
+            kwargs["thinking_config"] = types_mod.ThinkingConfig(thinking_level=thinking_level)
+        except Exception:
+            pass
+    return types_mod.GenerateContentConfig(**kwargs)
+
+
 def call_gemini(client, model: str, contents: str, config, pace_sec: float = 4.2, retries: int = 5):
     last_exc: Exception | None = None
+    candidates = [model] + [m for m in FALLBACK_MODELS if m != model]
+    cur_model = model
     for attempt in range(1, retries + 1):
         try:
-            resp = client.models.generate_content(model=model, contents=contents, config=config)
+            resp = client.models.generate_content(model=cur_model, contents=contents, config=config)
             if pace_sec > 0:
                 time.sleep(pace_sec)
             return resp
         except Exception as exc:
             last_exc = exc
             msg = str(exc)
+            if ("404" in msg or "no longer available" in msg.lower() or "NOT_FOUND" in msg) and len(candidates) > 1:
+                candidates = [m for m in candidates if m != cur_model]
+                if candidates:
+                    print(f"[gemini model fallback] {cur_model} unavailable -> switching to {candidates[0]}", flush=True)
+                    cur_model = candidates[0]
+                    continue
             wait_s = min(60, 6 * (2 ** (attempt - 1)))
             if attempt < retries:
                 print(f"[gemini retry {attempt}/{retries}] {msg[:180]} -> sleeping {wait_s}s", flush=True)
@@ -301,25 +329,32 @@ def research_topics(
         )
 
     print(f"Step 1/3: Researching & fact-checking {count} trending stories via Gemini ({model})...", flush=True)
+    dossier_text = ""
     try:
         research_resp = call_gemini(
             client,
             model,
             research_prompt,
-            types_mod.GenerateContentConfig(
+            make_config(
+                types_mod,
                 tools=[types_mod.Tool(google_search=types_mod.GoogleSearch())],
-                temperature=0.2,
+                thinking_level="LOW",
             ),
             pace_sec=pace_sec,
+            retries=1,
         )
         dossier_text = (research_resp.text or "").strip()
     except Exception as exc:
-        print(f"Google Search grounding unavailable ({str(exc)[:140]}); retrying with live RSS feed context...", flush=True)
+        print(f"Google Search grounding unavailable/quota-limited ({str(exc)[:140]}); using live RSS/news feeds directly...", flush=True)
+        fallback_prompt = (
+            research_prompt
+            + "\n\nIMPORTANT GROUNDING RULE (search tool disabled): Stick strictly to facts, numbers, dates, and sources explicitly present in the live feed headlines/snippets/details above (or universally established background context for custom topics), and NEVER invent specific dollar figures, lot numbers, or URLs not supported by the feed data."
+        )
         research_resp = call_gemini(
             client,
             model,
-            research_prompt,
-            types_mod.GenerateContentConfig(temperature=0.2),
+            fallback_prompt,
+            make_config(types_mod, thinking_level="LOW"),
             pace_sec=pace_sec,
         )
         dossier_text = (research_resp.text or "").strip()
@@ -337,10 +372,11 @@ def research_topics(
         client,
         model,
         struct_prompt,
-        types_mod.GenerateContentConfig(
+        make_config(
+            types_mod,
             response_mime_type="application/json",
             response_schema=TopicBriefList,
-            temperature=0.1,
+            thinking_level="MINIMAL",
         ),
         pace_sec=pace_sec,
     )
@@ -562,10 +598,11 @@ def generate_episode_for_brief(
             client,
             model,
             full_prompt,
-            types_mod.GenerateContentConfig(
+            make_config(
+                types_mod,
                 response_mime_type="application/json",
                 response_schema=EpisodeBundle,
-                temperature=0.35 if attempt == 1 else 0.15,
+                thinking_level="LOW",
             ),
             pace_sec=pace_sec,
         )
@@ -604,7 +641,7 @@ def generate_episode_for_brief(
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generate daily viral 3D Shorts episodes via Gemini API")
     ap.add_argument("--api-key", default="", help="Gemini API key (or set GEMINI_API_KEY env var)")
-    ap.add_argument("--model", default="gemini-2.5-flash", help="Gemini model ID")
+    ap.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model ID")
     ap.add_argument("--geo", default="US", help="Google Trends country code (e.g. US, IN, GB)")
     ap.add_argument("--count", type=int, default=5, help="Number of episodes to generate (1-5)")
     ap.add_argument("--topics", nargs="*", default=None, help="Optional explicit topics instead of auto-trends")
