@@ -1,6 +1,6 @@
 """Generate RicksClips3000-style world-building 3D story Shorts via Google Gemini API.
 
-Uses gemini-3.5-flash-lite by default (with sticky fallback rotation to gemini-helium /
+Uses gemini-helium by default (with sticky fallback rotation to gemini-4-helium /
 gemini-3.8-flash on 503/404 spikes, zero custom temperature, strict schema compatibility).
 
 Usage:

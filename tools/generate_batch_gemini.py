@@ -37,8 +37,8 @@ VALIDATE_SCRIPT = TOOLS_DIR / "validate_episode.py"
 sys.path.insert(0, str(TOOLS_DIR))
 import fetch_trends  # noqa: E402
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
-FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash", "gemini-flash-lite-latest"]
+DEFAULT_MODEL = "gemini-helium"
+FALLBACK_MODELS = ["gemini-helium", "gemini-4-helium", "gemini-3.8-flash"]
 _STICKY_MODEL: str | None = None
 
 CATEGORIES_5 = [
