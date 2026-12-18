@@ -38,7 +38,8 @@ sys.path.insert(0, str(TOOLS_DIR))
 import fetch_trends  # noqa: E402
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-lite-latest"]
+FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash", "gemini-flash-lite-latest"]
+_STICKY_MODEL: str | None = None
 
 CATEGORIES_5 = [
     "Money & Consumer Alerts",
@@ -271,12 +272,15 @@ def make_config(types_mod, *, tools=None, response_mime_type=None, response_sche
 
 
 def call_gemini(client, model: str, contents: str, config, pace_sec: float = 4.2, retries: int = 7):
+    global _STICKY_MODEL
     last_exc: Exception | None = None
-    candidates = [model] + [m for m in FALLBACK_MODELS if m != model]
-    cur_model = model
+    start_model = _STICKY_MODEL or model
+    candidates = [start_model] + [m for m in FALLBACK_MODELS if m != start_model]
+    cur_model = start_model
     for attempt in range(1, retries + 1):
         try:
             resp = client.models.generate_content(model=cur_model, contents=contents, config=config)
+            _STICKY_MODEL = cur_model
             if pace_sec > 0:
                 time.sleep(pace_sec)
             return resp
@@ -289,13 +293,13 @@ def call_gemini(client, model: str, contents: str, config, pace_sec: float = 4.2
                     print(f"[gemini model fallback] {cur_model} unavailable -> switching to {candidates[0]}", flush=True)
                     cur_model = candidates[0]
                     continue
-            if ("503" in msg or "UNAVAILABLE" in msg or "high demand" in msg.lower()) and attempt >= 2 and len(candidates) > 1:
+            if ("503" in msg or "UNAVAILABLE" in msg or "high demand" in msg.lower()) and len(candidates) > 1:
                 nxt = next((m for m in candidates if m != cur_model), None)
                 if nxt:
                     print(f"[gemini busy fallback] {cur_model} overloaded (503) -> trying {nxt}", flush=True)
                     candidates = [m for m in candidates if m != cur_model] + [cur_model]
                     cur_model = nxt
-                    time.sleep(3)
+                    time.sleep(2)
                     continue
             wait_s = min(60, 6 * (2 ** (attempt - 1)))
             if attempt < retries:
