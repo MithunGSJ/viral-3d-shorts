@@ -1,0 +1,5 @@
+[
+  {"text": "1923 · OLD HARBOR", "from": "hook", "to": "esc1", "y": 0.13, "size": 74, "color": "#facc15"},
+  {"text": "2 WEEKS LATER", "from": "esc2", "to": "wait", "y": 0.13, "size": 72, "color": "#38bdf8"},
+  {"text": "THE TWO-POINT TRICK", "from": "pivot", "to": "analogy", "y": 0.13, "size": 68, "color": "#facc15"}
+]

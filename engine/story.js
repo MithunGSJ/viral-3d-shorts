@@ -1,0 +1,734 @@
+// story.js — RicksClips3000-style cinematic 3D story engine.
+// Reads /episodes/<ep>/story.json + optional /episodes/<ep>/timing.json.
+// Supports multi-world transitions, dynamic day/sunset/night lighting, continuous distance-synced
+// locomotion (walk/run/sneak), smooth pose blending, blinking, head tracking, animated props, and FX.
+import * as THREE from 'three';
+import { makeStickRig } from './stickrig.js';
+import { makePost } from './post.js';
+import { MOODS, WORLD_BUILDERS, createSkyRig, buildStoryProp } from './story_worlds.js';
+
+const Q = new URLSearchParams(location.search);
+const WW = +(Q.get('w') || 1080);
+const HH = +(Q.get('h') || 1920);
+const EP = Q.get('ep') || 'demo-ricks-lighthouse-bet';
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eio = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const eout = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
+const lerpAng = (a, b, k) => a + wrapAng(b - a) * k;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+const getJSON = async u => {
+  try {
+    const r = await fetch(u);
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+};
+
+const STORY = await getJSON(`/episodes/${EP}/story.json`);
+if (!STORY) throw new Error(`Missing /episodes/${EP}/story.json`);
+const TIMING = await getJSON(`/episodes/${EP}/timing.json`);
+
+const LINES_MAP = new Map();
+if (TIMING && Array.isArray(TIMING.lines)) {
+  for (const l of TIMING.lines) LINES_MAP.set(l.id, l);
+}
+
+const isTalking = (lineId, t) => {
+  if (!lineId) return false;
+  const line = LINES_MAP.get(lineId);
+  if (!line) return Math.sin(t * 15) > 0.05;
+  return (line.words || []).some((w, idx, arr) => {
+    const end = idx + 1 < arr.length ? Math.min(w.t + 0.42, arr[idx + 1].t) : line.end;
+    return t >= w.t && t < w.t + Math.max(0.08, (end - w.t) * 0.65);
+  });
+};
+
+// ---------- renderer, scene, lights, sky, post ----------
+const canvas = document.createElement('canvas');
+canvas.width = WW; canvas.height = HH;
+document.body.appendChild(canvas);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+renderer.setSize(WW, HH, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#cfe6fa', 90, 520);
+const camera = new THREE.PerspectiveCamera(44, WW / HH, 0.05, 1600);
+
+const hemi = new THREE.HemisphereLight('#d7ebff', '#8b9e6c', 1.15);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff3db', 3.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.025;
+scene.add(sun, sun.target);
+const SUNDIR = V(-0.48, 0.78, 0.42).normalize();
+
+const SKY = createSkyRig(scene);
+const SR = await makeStickRig(scene, './assets/rigs/Xbot.glb');
+SR.setInkRes(WW, HH);
+
+const post = makePost({ renderer, scene, camera, W: WW, H: HH });
+const U = post.grade.uniforms;
+post.bloomPass.threshold = 0.92;
+post.bloomPass.strength = 0.34;
+
+// ---------- build only referenced worlds ----------
+const WORLDS = new Map();
+const defaultWorldName = WORLD_BUILDERS[STORY.world] ? STORY.world : 'town_street';
+const neededWorlds = new Set([defaultWorldName]);
+for (const s of (STORY.shots || [])) {
+  if (s.world && WORLD_BUILDERS[s.world]) neededWorlds.add(s.world);
+}
+for (const wn of neededWorlds) {
+  const built = WORLD_BUILDERS[wn](SR.toon);
+  built.group.visible = false;
+  scene.add(built.group);
+  WORLDS.set(wn, built);
+}
+
+// ---------- face decals (with natural blinks + expressive moods) ----------
+const IK = '#17141a', WH = '#fbf7ef', PU = '#17141a';
+const EX = 82, LW = 26;
+const dots = (g, px = 0, py = 0, r = 1) => {
+  g.fillStyle = IK;
+  for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(sd * EX + px * 20, py * 20, 24 * r, 30 * r, 0, 0, 7); g.fill(); }
+};
+const blinkEyes = g => {
+  g.strokeStyle = IK; g.lineWidth = 22; g.lineCap = 'round';
+  for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * EX - 34, -22); g.quadraticCurveTo(sd * EX, -8, sd * EX + 34, -22); g.stroke(); }
+};
+const ringEyes = (g, pr = 20) => {
+  for (const sd of [-1, 1]) {
+    g.fillStyle = WH; g.strokeStyle = IK; g.lineWidth = 20;
+    g.beginPath(); g.ellipse(sd * EX, -6, 68, 82, 0, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = PU; g.beginPath(); g.arc(sd * EX, 0, pr, 0, 7); g.fill();
+  }
+};
+const lidEyes = g => {
+  for (const sd of [-1, 1]) {
+    g.save(); g.beginPath(); g.rect(sd * EX - 60, -78, 120, 120); g.clip();
+    g.fillStyle = IK; g.beginPath(); g.ellipse(sd * EX + 3, -70, 27, 32, 0, 0, 7); g.fill(); g.restore();
+    g.strokeStyle = IK; g.lineWidth = 14;
+    g.beginPath(); g.moveTo(sd * EX - 36, -78); g.quadraticCurveTo(sd * EX, -84, sd * EX + 38, -76); g.stroke();
+  }
+};
+const happyEyes = g => {
+  g.strokeStyle = IK; g.lineWidth = 30;
+  for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * EX - 55, 12); g.quadraticCurveTo(sd * EX, -58, sd * EX + 55, 12); g.stroke(); }
+};
+const brows = (g, tilt = 0, y = -112, lw = 34) => {
+  g.strokeStyle = IK; g.lineWidth = lw; g.lineCap = 'round';
+  for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * 125, y + tilt * 34); g.quadraticCurveTo(sd * 200, y - 16 - tilt * 2, sd * 275, y - tilt * 34); g.stroke(); }
+};
+const mSmile = (g, w = 70, y = 205, d = 0.5) => { g.strokeStyle = IK; g.lineWidth = LW; g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y + w * d * 2, w, y); g.stroke(); };
+const mFlat = (g, w = 55, y = 215) => { g.strokeStyle = IK; g.lineWidth = LW; g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 8, w, y); g.stroke(); };
+const mFrownS = g => { g.strokeStyle = IK; g.lineWidth = 15; g.beginPath(); g.moveTo(-22, 100); g.quadraticCurveTo(2, 84, 26, 102); g.stroke(); };
+const mFrown = (g, w = 60, y = 225) => { g.strokeStyle = IK; g.lineWidth = LW; g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 45, w, y); g.stroke(); };
+const mOpen = (g, w = 80, h = 95, y = 185, tongue = true) => {
+  w *= 0.75; h *= 0.8; g.fillStyle = '#5c1212'; g.strokeStyle = IK; g.lineWidth = 14;
+  g.beginPath(); g.moveTo(-w, y - 10); g.quadraticCurveTo(0, y - 24, w, y - 10);
+  g.quadraticCurveTo(w * 0.8, y + h, 0, y + h); g.quadraticCurveTo(-w * 0.8, y + h, -w, y - 10); g.fill(); g.stroke();
+  if (tongue) { g.save(); g.clip(); g.fillStyle = '#ef3b3b'; g.beginPath(); g.ellipse(0, y + h, w * 0.55, h * 0.45, 0, 0, 7); g.fill(); g.restore(); }
+};
+const mO = (g, r = 28, y = 230) => { g.strokeStyle = IK; g.lineWidth = 24; g.beginPath(); g.ellipse(0, y, r, r * 1.2, 0, 0, 7); g.stroke(); };
+const mWavy = (g, y = 225) => { g.strokeStyle = IK; g.lineWidth = 24; g.beginPath(); for (let i = 0; i <= 6; i++) g.lineTo(-72 + i * 24, y + (i % 2 ? -13 : 13)); g.stroke(); };
+const sweat = g => { g.fillStyle = '#6cc3ff'; g.strokeStyle = IK; g.lineWidth = 8; g.beginPath(); g.moveTo(330, -200); g.quadraticCurveTo(372, -110, 330, -95); g.quadraticCurveTo(288, -110, 330, -200); g.fill(); g.stroke(); };
+const moust = g => {
+  g.fillStyle = IK;
+  g.beginPath(); g.moveTo(-10, 150); g.quadraticCurveTo(-90, 140, -130, 215); g.quadraticCurveTo(-80, 175, -10, 182); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(10, 150); g.quadraticCurveTo(90, 140, 130, 215); g.quadraticCurveTo(80, 175, 10, 182); g.closePath(); g.fill();
+};
+const FACES = {
+  calm:     g => { lidEyes(g); mFrownS(g); },
+  talk:     g => { dots(g); brows(g, 0.05); mOpen(g, 52, 62, 195, false); },
+  wide:     g => { ringEyes(g, 20); brows(g, -0.5, -150, 34); mO(g, 26, 235); },
+  shout:    g => { dots(g, 0, 0, 0.85); brows(g, 0.7, -108); mOpen(g, 95, 115, 175); },
+  listen:   g => { lidEyes(g); brows(g, 0.5, -84); mFlat(g, 34); },
+  serious:  g => { lidEyes(g); brows(g, 0.45, -88); mFlat(g, 50); },
+  serioust: g => { lidEyes(g); brows(g, 0.45, -88); mOpen(g, 45, 48, 200, false); },
+  laugh:    g => { happyEyes(g); brows(g, -0.25, -120, 34); mOpen(g, 90, 105, 165); },
+  smug:     g => { lidEyes(g); brows(g, 0.2, -86); g.strokeStyle = IK; g.lineWidth = LW; g.beginPath(); g.moveTo(-55, 205); g.quadraticCurveTo(10, 240, 75, 180); g.stroke(); },
+  smugt:    g => { lidEyes(g); brows(g, 0.2, -86); mOpen(g, 60, 70, 190, true); },
+  flat:     g => { dots(g, 0, 0.2, 0.9); brows(g, -0.15); mFlat(g, 40); },
+  pale:     g => { ringEyes(g, 18); brows(g, -0.55, -152, 32); mWavy(g); sweat(g); },
+  palet:    g => { ringEyes(g, 18); brows(g, -0.55, -152, 32); mOpen(g, 55, 80, 190, false); sweat(g); },
+  squint:   g => { g.strokeStyle = IK; g.lineWidth = 30; for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * EX - 55, 6); g.lineTo(sd * EX + 55, 0); g.stroke(); } brows(g, 0.4, -70); mFrown(g); },
+  grin:     g => { dots(g); brows(g, -0.2, -125); mSmile(g, 85, 190, 0.6); },
+  blink:    g => { blinkEyes(g); mFlat(g, 34); },
+  blinkm:   g => { blinkEyes(g); mFrownS(g); },
+};
+const bigFace = fn => g => { g.translate(0, -24); g.scale(1.42, 1.22); fn(g); };
+const FT = {}, FTC = {};
+for (const k in FACES) {
+  FT[k] = SR.faceTex(bigFace(FACES[k]), false, true);
+  FTC[k] = SR.faceTex(bigFace(g => { FACES[k](g); moust(g); }), false, true);
+}
+const TALK_PAIR = { calm: 'talk', serious: 'serioust', smug: 'smugt', pale: 'palet', listen: 'talk', flat: 'talk', squint: 'serioust', grin: 'laugh' };
+const setFace = (c, mood) => {
+  const T = c.opts.moust ? FTC : FT;
+  c.faceMesh.material.map = T[mood] || T.calm;
+};
+
+// ---------- cast & props ----------
+const BASE_CHAR = {
+  headCol: '#ffffff', headR: 0.3, bodyW: 0.82, headInk: 0.004, headInkClean: true,
+  capBack: true, inkPx: 4.5, headLift: 0.78, headFwd: 0.55, flatHead: true,
+  bodyInk: 0.02, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball',
+  face: () => {}, rick: true, shoe: '#111', sole: '#111', armCol: '#3a2418',
+  legCol: '#2b2230', shoeCol: '#3a2b26', flatCloth: true, noodle: true, mitten: true,
+};
+
+const ACTORS = new Map();
+const ACTOR_LIST = [];
+const DEFAULT_SLOTS = [-1.6, 1.6, -3.2, 3.2];
+(STORY.cast || []).forEach((spec, idx) => {
+  const c = SR.build({ ...BASE_CHAR, ...spec });
+  c.root.scale.setScalar(0.84);
+  c.root.rotation.order = 'YXZ';
+  c.phase = idx * 0.61;
+  c.id = spec.id;
+  c.baseX = spec.x ?? DEFAULT_SLOTS[idx % DEFAULT_SLOTS.length];
+  c.baseZ = spec.z ?? 0.0;
+  c.baseRy = spec.ry ?? 0;
+  c.lastPoseName = 'idle';
+  c.lastPos = V(c.baseX, 0, c.baseZ);
+  c.lastRy = c.baseRy;
+  setFace(c, 'calm');
+  ACTORS.set(spec.id, c);
+  ACTOR_LIST.push(c);
+});
+
+const PROPS = new Map();
+(STORY.props || []).forEach((ps) => {
+  const obj = buildStoryProp(ps.kind || 'crate', SR.toon, ps.color || '#d98a38');
+  obj.scale.setScalar(ps.scale ?? 1.0);
+  obj.position.set(ps.x ?? 0, ps.y ?? 0, ps.z ?? -2.0);
+  obj.rotation.y = ps.ry ?? 0;
+  obj.visible = ps.visible !== false;
+  scene.add(obj);
+  PROPS.set(ps.id, { obj, spec: ps });
+});
+
+// ---------- 2D cartoon FX sprites (bubbles, dust puffs, glow burst) ----------
+function makeBubble(drawFn, scale = 0.42) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  drawFn(cv.getContext('2d'));
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false }));
+  s.scale.setScalar(scale); s.visible = false; s.renderOrder = 10; scene.add(s);
+  return s;
+}
+const badgeBubble = (sym, col) => makeBubble(g => {
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 60, 48, 0, 7); g.fill();
+  g.lineWidth = 7; g.strokeStyle = '#2a1612'; g.stroke();
+  g.fillStyle = col; g.font = 'bold 72px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, 64, 86);
+}, 0.44);
+const BUBBLES = {
+  '!': badgeBubble('!', '#ef4444'),
+  '?': badgeBubble('?', '#2563eb'),
+  '*': badgeBubble('★', '#facc15'),
+  'i': badgeBubble('i', '#10b981'),
+};
+
+const GLOW_BURST = makeBubble(g => {
+  const gr = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,244,176,0.95)');
+  gr.addColorStop(0.5, 'rgba(255,204,90,0.42)');
+  gr.addColorStop(1, 'rgba(255,204,90,0.0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+}, 2.4);
+
+const DUST_POOL = [];
+const dustTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(244,238,226,0.85)'; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+for (let i = 0; i < 18; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, opacity: 0.7, depthWrite: false }));
+  sp.visible = false; scene.add(sp); DUST_POOL.push(sp);
+}
+
+// ---------- pose & locomotion helpers ----------
+const UP = V(0, 1, 0);
+const Lw = (c, x, y, z) => { c.root.updateMatrixWorld(true); return c.root.localToWorld(V(x, y, z)); };
+const dirW = (c, x, y, z) => V(x, y, z).applyQuaternion(c.root.quaternion).normalize();
+const LEFT = c => dirW(c, 1, 0, 0);
+const armIK = (c, s, target, hint) => SR.limb(c, s + 'Arm', s + 'ForeArm', s + 'Hand', target, hint || dirW(c, (s === 'Left' ? 1 : -1) * 0.7, -0.6, -0.3));
+const headC = c => c.head.getWorldPosition(new THREE.Vector3());
+const yawTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
+
+function safeClipAt(c, clipName, t) {
+  const valid = (SR.CLIPS && SR.CLIPS[clipName]) ? clipName : 'idle';
+  SR.clipAt(c, valid, t);
+}
+
+function getLocalArmTargets(pose, t, phase) {
+  const g = Math.sin(t * 7.2 + phase);
+  const b = Math.sin(t * 2.1 + phase) * 0.025;
+  switch (pose) {
+    case 'talk':     return { L: [0.34, 0.94 + b, 0.14], R: [-0.34, 1.32 + 0.09 * g, 0.28], spine: -0.04 };
+    case 'point':    return { L: [0.32, 0.95 + b, 0.1], R: [-0.14, 1.48, 0.62], spine: -0.05 };
+    case 'shrug':    return { L: [0.46, 1.46 + b, 0.22], R: [-0.46, 1.46 + b, 0.22], spine: -0.02 };
+    case 'panic':    return { L: [0.68 + 0.1 * Math.sin(t * 13), 2.02 + 0.06 * Math.sin(t * 13), 0.1], R: [-0.68 + 0.1 * Math.sin(t * 13), 2.02 - 0.06 * Math.sin(t * 13), 0.1], spine: 0.06 };
+    case 'wave':     return { L: [0.32, 0.92 + b, 0.1], R: [-0.48 + 0.16 * Math.sin(t * 10), 1.94, 0.14], spine: -0.02 };
+    case 'cheer':    return { L: [0.56, 2.08 + 0.08 * Math.abs(Math.sin(t * 9)), 0.12], R: [-0.56, 2.08 + 0.08 * Math.abs(Math.sin(t * 9)), 0.12], spine: -0.08 };
+    case 'laugh':    return { L: [0.14, 1.04, 0.24], R: [-0.12, 1.02 + 0.03 * Math.abs(Math.sin(t * 12)), 0.25], spine: -0.14 - 0.08 * Math.abs(Math.sin(t * 11)) };
+    case 'facepalm': return { L: [0.3, 0.92 + b, 0.08], R: [-0.04, 1.62, 0.3], spine: 0.14 };
+    case 'think':    return { L: [0.22, 1.15, 0.24], R: [-0.08, 1.56, 0.26], spine: 0.06 };
+    case 'lean_in':  return { L: [0.34, 1.02, 0.28], R: [-0.34, 1.02, 0.28], spine: 0.22 };
+    case 'cower':    return { L: [0.26, 1.48, 0.32], R: [-0.26, 1.48, 0.32], spine: 0.26 };
+    case 'hero':     return { L: [0.38, 0.98, 0.12], R: [-0.38, 0.98, 0.12], spine: -0.1 };
+    case 'salute':   return { L: [0.3, 0.92 + b, 0.08], R: [-0.18, 1.72, 0.2], spine: -0.06 };
+    case 'carry':    return { L: [0.26, 1.18, 0.44], R: [-0.26, 1.18, 0.44], spine: -0.05 };
+    case 'type':     return { L: [0.18, 1.02 + 0.03 * Math.sin(t * 26), 0.48], R: [-0.18, 1.02 + 0.03 * Math.sin(t * 29 + 1), 0.48], spine: 0.08 };
+    default:         return null;
+  }
+}
+
+function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, pointWorldTarget, lookWorldTarget, shotRelT) {
+  const isMoving = locoClip === 'walk' || locoClip === 'run' || locoClip === 'sneak_pose';
+  if (isMoving) {
+    safeClipAt(c, locoClip, locoPhase);
+  } else {
+    safeClipAt(c, 'idle', t * 0.85 + c.phase * 2.3);
+    // Subtle natural arm rest offset + breathing
+    const f = dirW(c, 0, 0, 1);
+    SR.rotWorld(c.bone('LeftArm'), f, 0.46 + 0.03 * Math.sin(t * 1.9 + c.phase));
+    SR.rotWorld(c.bone('RightArm'), f, -0.46 - 0.03 * Math.sin(t * 1.9 + c.phase));
+    SR.rotWorld(c.bone('LeftForeArm'), f, -0.26);
+    SR.rotWorld(c.bone('RightForeArm'), f, 0.26);
+
+    const tgtCur = getLocalArmTargets(curPose, t, c.phase);
+    const tgtPrev = getLocalArmTargets(prevPose, t, c.phase);
+    if (tgtCur || tgtPrev) {
+      const a = tgtPrev || { L: [0.34, 0.9, 0.05], R: [-0.34, 0.9, 0.05], spine: 0 };
+      const b = tgtCur || { L: [0.34, 0.9, 0.05], R: [-0.34, 0.9, 0.05], spine: 0 };
+      const k = smooth(blendK);
+      const lx = lerp(a.L[0], b.L[0], k), ly = lerp(a.L[1], b.L[1], k), lz = lerp(a.L[2], b.L[2], k);
+      const rx = lerp(a.R[0], b.R[0], k), ry = lerp(a.R[1], b.R[1], k), rz = lerp(a.R[2], b.R[2], k);
+      const sp = lerp(a.spine, b.spine, k);
+      if (Math.abs(sp) > 0.005) SR.rotWorld(c.bone('Spine1'), LEFT(c), sp);
+      armIK(c, 'Left', Lw(c, lx, ly, lz), dirW(c, 1, -0.25, -0.2));
+      if (curPose === 'point' && pointWorldTarget && k > 0.35) {
+        const sh = SR.wp(c.bone('RightArm'));
+        const pt = sh.clone().add(pointWorldTarget.clone().sub(sh).normalize().multiplyScalar(0.64));
+        armIK(c, 'Right', Lw(c, rx, ry, rz).lerp(pt, k), dirW(c, -1, -0.25, 0));
+      } else {
+        armIK(c, 'Right', Lw(c, rx, ry, rz), dirW(c, -1, -0.25, -0.2));
+      }
+    }
+    if (curPose === 'nod') {
+      SR.rotWorld(c.bone('Head'), LEFT(c), Math.sin(shotRelT * 8.5) * 0.22);
+    } else if (curPose === 'shake_head') {
+      SR.rotWorld(c.bone('Head'), UP, Math.sin(shotRelT * 10.5) * 0.28);
+    }
+  }
+
+  // Smooth clamped head tracking toward speaker/prop
+  if (lookWorldTarget && !isMoving) {
+    const hc = headC(c);
+    const desiredYaw = yawTo(hc.x, hc.z, lookWorldTarget.x, lookWorldTarget.z);
+    const relYaw = clamp(wrapAng(desiredYaw - c.root.rotation.y), -0.44, 0.44);
+    SR.rotWorld(c.bone('Head'), UP, relYaw * 0.65);
+  }
+}
+
+// ---------- build shot timeline + continuous actor states ----------
+const SHOTS = [];
+let cursor = 0;
+let lastWorld = defaultWorldName;
+let lastMood = STORY.mood || 'day';
+const runningActorState = new Map();
+for (const [id, c] of ACTORS.entries()) {
+  runningActorState.set(id, { x: c.baseX, z: c.baseZ, ry: c.baseRy, pose: 'idle' });
+}
+
+for (let i = 0; i < (STORY.shots || []).length; i++) {
+  const s = STORY.shots[i];
+  const line = s.lineId ? LINES_MAP.get(s.lineId) : null;
+  const t0 = s.t0 ?? (line ? Math.max(0, line.start - 0.08) : cursor);
+  let dur = s.dur;
+  if (!dur) {
+    const next = STORY.shots[i + 1];
+    const nextLine = next?.lineId ? LINES_MAP.get(next.lineId) : null;
+    if (next && (next.t0 != null || nextLine)) {
+      dur = Math.max(1.2, (next.t0 ?? Math.max(0, nextLine.start - 0.08)) - t0);
+    } else if (line) {
+      dur = Math.max(1.8, line.end - t0 + 0.4);
+    } else {
+      dur = 3.2;
+    }
+  }
+  const worldName = (s.world && WORLD_BUILDERS[s.world]) ? s.world : lastWorld;
+  const moodName = (s.mood && MOODS[s.mood]) ? s.mood : lastMood;
+  const prevMood = lastMood;
+  const worldChanged = i > 0 && worldName !== lastWorld;
+
+  const actorPlans = {};
+  for (const [id] of ACTORS.entries()) {
+    const prev = runningActorState.get(id);
+    const st = (s.cast && s.cast[id]) || {};
+    const startX = st.fromX ?? prev.x;
+    const startZ = st.fromZ ?? prev.z;
+    const endX = st.moveTo ? st.moveTo[0] : (st.x ?? startX);
+    const endZ = st.moveTo ? st.moveTo[1] : (st.z ?? startZ);
+    const dist = Math.hypot(endX - startX, endZ - startZ);
+    const endRy = st.ry ?? prev.ry;
+    const pose = st.pose || (dist > 0.35 ? (st.moveMode === 'run' ? 'run' : 'walk') : 'idle');
+    actorPlans[id] = {
+      startX, startZ, endX, endZ, dist,
+      startRy: prev.ry, endRy,
+      prevPose: worldChanged ? pose : prev.pose,
+      pose,
+      mood: st.mood || 'calm',
+      moveMode: st.moveMode || (dist > 3.2 ? 'run' : dist > 0.25 ? 'walk' : 'stay'),
+      faceAt: st.faceAt || '',
+      pointAt: st.pointAt || '',
+      lipSyncLine: st.lipSyncLine || (pose === 'talk' ? s.lineId : ''),
+      bubble: st.bubble || '',
+      hop: !!st.hop,
+      glow: !!st.glow,
+    };
+    runningActorState.set(id, { x: endX, z: endZ, ry: endRy, pose });
+  }
+
+  SHOTS.push({ ...s, t0, dur, worldName, moodName, prevMood, worldChanged, actorPlans });
+  lastWorld = worldName;
+  lastMood = moodName;
+  cursor = t0 + dur;
+}
+SHOTS.sort((a, b) => a.t0 - b.t0);
+const TOTAL_DUR = TIMING?.duration || STORY.duration || Math.max(10, cursor);
+
+// ---------- smooth mood & lighting interpolation ----------
+const _cTmp1 = new THREE.Color(), _cTmp2 = new THREE.Color();
+function applyInterpolatedMood(prevName, curName, k, glowMats) {
+  const a = MOODS[prevName] || MOODS.day;
+  const b = MOODS[curName] || MOODS.day;
+  SKY.skyUniforms.uTop.value.copy(_cTmp1.set(a.skyTop)).lerp(_cTmp2.set(b.skyTop), k);
+  SKY.skyUniforms.uMid.value.copy(_cTmp1.set(a.skyMid)).lerp(_cTmp2.set(b.skyMid), k);
+  SKY.skyUniforms.uHor.value.copy(_cTmp1.set(a.skyHor)).lerp(_cTmp2.set(b.skyHor), k);
+  SKY.cloudMat.color.copy(_cTmp1.set(a.skyHor)).lerp(_cTmp2.set(b.skyHor), k).lerp(_cTmp2.set('#ffffff'), 0.55);
+
+  scene.fog.color.copy(_cTmp1.set(a.fog)).lerp(_cTmp2.set(b.fog), k);
+  scene.fog.near = lerp(a.fogNear, b.fogNear, k);
+  scene.fog.far = lerp(a.fogFar, b.fogFar, k);
+
+  sun.color.copy(_cTmp1.set(a.sun)).lerp(_cTmp2.set(b.sun), k);
+  sun.intensity = lerp(a.si, b.si, k);
+  SUNDIR.copy(a.sunDir).lerp(b.sunDir, k).normalize();
+
+  hemi.color.copy(_cTmp1.set(a.hemiTop)).lerp(_cTmp2.set(b.hemiTop), k);
+  hemi.groundColor.copy(_cTmp1.set(a.hemiBot)).lerp(_cTmp2.set(b.hemiBot), k);
+  hemi.intensity = lerp(a.hemi, b.hemi, k);
+
+  renderer.toneMappingExposure = lerp(a.exp, b.exp, k);
+  U.uSat.value = lerp(a.sat, b.sat, k);
+  U.uCon.value = lerp(a.con, b.con, k);
+  U.uWarm.value = lerp(a.warm, b.warm, k);
+  U.uTeal.value = lerp(a.teal, b.teal, k);
+  U.uVig.value = lerp(a.vig, b.vig, k);
+
+  const glowAmt = lerp(a.glow, b.glow, k);
+  if (glowMats) {
+    for (const gm of glowMats) {
+      if (gm && gm.color) {
+        if (!gm.userData.baseCol) gm.userData.baseCol = gm.color.clone();
+        gm.color.copy(gm.userData.baseCol).multiplyScalar(0.55 + glowAmt * 0.55);
+      }
+    }
+  }
+}
+
+// ---------- RicksClips3000 camera choreography ----------
+let focus = V(0, 1.2, 0), dofOn = null;
+function look(pos, tgt, fov = 44, roll = 0) {
+  camera.position.copy(pos);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(tgt);
+  if (roll) camera.rotateZ(roll);
+  camera.fov = fov;
+  camera.aspect = WW / HH;
+  camera.updateProjectionMatrix();
+  focus.copy(tgt);
+}
+
+function applyCamera(shot, t) {
+  const rawU = clamp((t - shot.t0) / Math.max(0.25, shot.dur));
+  const uBurst = eout(clamp(rawU * 1.35));
+  const uDrift = eio(rawU);
+  const cam = shot.cam || {};
+  const preset = typeof cam === 'string' ? cam : (cam.preset || 'hero_low');
+  const actorA = ACTORS.get(cam.target) || ACTOR_LIST[0];
+  const actorB = ACTORS.get(cam.toTarget) || ACTOR_LIST[1] || actorA;
+  const hcA = actorA ? headC(actorA) : V(0, 1.4, 0);
+  const hcB = actorB ? headC(actorB) : V(1.5, 1.4, 0);
+  const fwdA = actorA ? dirW(actorA, 0, 0, 1) : V(0, 0, 1);
+  const rightA = actorA ? dirW(actorA, 1, 0, 0) : V(1, 0, 0);
+  const propEntry = cam.propTarget ? PROPS.get(cam.propTarget) : null;
+  const propPos = propEntry ? propEntry.obj.position.clone().add(V(0, 0.7, 0)) : hcA;
+  const aspect = WW / HH;
+  const breatheX = Math.sin(t * 0.9) * 0.04;
+  const breatheY = Math.cos(t * 1.1) * 0.03;
+
+  if (preset === 'establish_crane') {
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const p0 = V(mid.x - 4.2, 6.2, mid.z + 10.5);
+    const p1 = V(mid.x + 1.1, 2.3, mid.z + 6.8);
+    look(p0.lerp(p1, uBurst).add(V(breatheX, breatheY, 0)), V(mid.x, 1.25, mid.z - 0.8), 48);
+  } else if (preset === 'hero_low') {
+    const d = lerp(3.1, 2.15, uDrift);
+    const dir = fwdA.clone().multiplyScalar(0.88).addScaledVector(rightA, 0.42).normalize();
+    const pos = hcA.clone().addScaledVector(dir, d).add(V(breatheX, lerp(-0.55, -0.25, uBurst) + breatheY, 0));
+    look(pos, hcA.clone().add(V(0, -0.08, 0)), 38);
+    dofOn = [pos.distanceTo(hcA), 0.009];
+  } else if (preset === 'track_follow') {
+    const side = rightA.clone().multiplyScalar(2.4);
+    const pos = hcA.clone().add(side).addScaledVector(fwdA, 2.8).add(V(0, 0.25 + breatheY, 0));
+    look(pos, hcA.clone().add(V(0, -0.15, 0)), 42);
+    dofOn = [pos.distanceTo(hcA), 0.007];
+  } else if (preset === 'two_shot') {
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const span = Math.max(1.8, hcA.distanceTo(hcB));
+    const fov = 44;
+    const dist = Math.max(4.0, (span + 1.6) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect));
+    const pos = V(mid.x + lerp(1.0, -0.9, uDrift) + breatheX, 1.65 + breatheY, mid.z + dist);
+    look(pos, mid.clone().add(V(0, -0.12, 0)), fov);
+  } else if (preset === 'ots_actor') {
+    const pos = hcB.clone().addScaledVector(fwdA, -1.6).addScaledVector(rightA, -0.65).add(V(0, 0.2, 0));
+    look(pos, hcA.clone().add(V(0, -0.05, 0)), 38);
+    dofOn = [pos.distanceTo(hcA), 0.011];
+  } else if (preset === 'ots_prop') {
+    const pos = V(propPos.x + lerp(1.2, 0.4, uBurst), propPos.y + 1.15, propPos.z + lerp(4.2, 3.0, uDrift));
+    look(pos, propPos, 38);
+    dofOn = [pos.distanceTo(propPos), 0.01];
+  } else if (preset === 'whip_pan') {
+    const w = eio(clamp((rawU - 0.3) / 0.24));
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const pos = V(mid.x, 1.55 + breatheY, mid.z + 4.4 - 0.4 * uDrift);
+    const tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.06, 0));
+    look(pos, tgt, 38, (w > 0.05 && w < 0.95) ? 0.075 : 0);
+    dofOn = [pos.distanceTo(tgt), 0.01];
+  } else if (preset === 'dolly_zoom') {
+    const dz = lerp(1.7, 3.8, uDrift);
+    const fov = 2 * Math.atan(0.55 / dz) * 180 / Math.PI;
+    const pos = hcA.clone().addScaledVector(fwdA.clone().setY(0).normalize(), dz).add(V(0, 0.05, 0));
+    look(pos, hcA.clone().add(V(0, -0.08 * uDrift, 0)), clamp(fov, 18, 56), -0.075 * uDrift);
+    dofOn = [dz, 0.012];
+  } else if (preset === 'orbit_reveal') {
+    const ang = lerp(-0.95, 0.95, uDrift);
+    const r = lerp(4.8, 3.9, uDrift);
+    const pos = V(hcA.x + Math.sin(ang) * r, 1.9 + 0.4 * Math.sin(ang), hcA.z + Math.cos(ang) * r);
+    look(pos, hcA.clone().add(V(0, -0.08, 0)), 42);
+  } else if (preset === 'dramatic_push') {
+    const pos = V(hcA.x + 0.2, 1.48, hcA.z + lerp(3.8, 1.95, uBurst));
+    look(pos, hcA.clone().add(V(0, -0.05, 0)), 36, 0.03 * uDrift);
+    dofOn = [pos.distanceTo(hcA), 0.012];
+  } else if (preset === 'action_tilt') {
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const pos = V(mid.x - 1.2 + uDrift * 1.4, 1.15, mid.z + 4.8);
+    look(pos, mid.clone().add(V(0, 0.1, 0)), 46, 0.11 * Math.sin(rawU * Math.PI));
+  } else {
+    // wide_pullback
+    const mid = hcA.clone().lerp(hcB, 0.5);
+    const pos = V(mid.x + lerp(-0.8, 1.2, uDrift), lerp(1.9, 3.8, uDrift), mid.z + lerp(5.0, 9.8, uDrift));
+    look(pos, V(mid.x, 1.25, mid.z - 0.8), 46);
+  }
+}
+
+// ---------- frame render ----------
+function frame(t) {
+  let active = SHOTS[0];
+  for (const s of SHOTS) if (t >= s.t0) active = s;
+  const shotRelT = Math.max(0, t - active.t0);
+  const uShot = clamp(shotRelT / Math.max(0.2, active.dur));
+
+  // Switch active world visibility
+  for (const [wn, obj] of WORLDS.entries()) obj.group.visible = (wn === active.worldName);
+  const curWorld = WORLDS.get(active.worldName);
+  if (curWorld) {
+    const trainOpts = active.train || {};
+    curWorld.update(t, {
+      trainX: trainOpts.z0 != null ? lerp(trainOpts.z0, trainOpts.z1 ?? trainOpts.z0, uShot) : (trainOpts.x0 != null ? lerp(trainOpts.x0, trainOpts.x1 ?? trainOpts.x0, uShot) : undefined),
+      showTrain: trainOpts.visible !== false,
+    });
+  }
+  SKY.cloudGroup.rotation.y = t * 0.008;
+
+  // Smooth world transition crossfade + lighting mood lerp
+  let fadeVal = 0;
+  if (active.worldChanged && shotRelT < 0.22) fadeVal = 1.0 - smooth(shotRelT / 0.22);
+  if (t > TOTAL_DUR - 0.35) fadeVal = Math.max(fadeVal, smooth((t - (TOTAL_DUR - 0.35)) / 0.35));
+  U.uFade.value = fadeVal;
+
+  const moodK = smooth(clamp(shotRelT / 0.75));
+  applyInterpolatedMood(active.prevMood, active.moodName, moodK, curWorld?.glowMats);
+
+  // Reset FX sprites
+  Object.values(BUBBLES).forEach(b => { b.visible = false; });
+  GLOW_BURST.visible = false;
+  DUST_POOL.forEach(d => { d.visible = false; });
+  let dustIdx = 0;
+  const spawnDust = (x, y, z, scale, opacity = 0.55) => {
+    if (dustIdx >= DUST_POOL.length) return;
+    const sp = DUST_POOL[dustIdx++];
+    sp.visible = true;
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(scale);
+    sp.material.opacity = opacity;
+  };
+
+  // Update props animation (scoped cleanly by prop.world if specified)
+  for (const [, { obj, spec }] of PROPS.entries()) {
+    const anim = (active.propAnims && active.propAnims[spec.id]) || {};
+    if (spec.world && spec.world !== active.worldName) {
+      obj.visible = false;
+      continue;
+    }
+    if (anim.visible != null) obj.visible = !!anim.visible;
+    else obj.visible = spec.visible !== false;
+    if (!obj.visible) continue;
+    let px = spec.x ?? 0, py = spec.y ?? 0, pz = spec.z ?? -2.0;
+    if (anim.moveTo) { px = lerp(px, anim.moveTo[0], eio(uShot)); pz = lerp(pz, anim.moveTo[1], eio(uShot)); }
+    if (anim.effect === 'bob') py += Math.sin(t * 3.0) * 0.16;
+    if (anim.effect === 'spin') obj.rotation.y = t * 1.9;
+    if (anim.effect === 'shake') px += Math.sin(t * 38) * 0.05;
+    if (anim.effect === 'pop_in') obj.scale.setScalar((spec.scale ?? 1) * (0.2 + 0.8 * eout(clamp(shotRelT / 0.35))));
+    else obj.scale.setScalar(spec.scale ?? 1);
+    obj.position.set(px, py, pz);
+  }
+
+  // First pass: position & orientation for all actors
+  const posMap = new Map();
+  for (const [id, c] of ACTORS.entries()) {
+    const pl = active.actorPlans[id];
+    const moveU = eio(clamp(uShot * (pl.moveMode === 'run' ? 1.15 : 1.0)));
+    const x = lerp(pl.startX, pl.endX, moveU);
+    const z = lerp(pl.startZ, pl.endZ, moveU);
+    const distNow = Math.hypot(x - pl.startX, z - pl.startZ);
+    const isMovingNow = pl.dist > 0.25 && moveU < 0.96 && pl.moveMode !== 'stay';
+
+    // Reaction hop parabola
+    let y = 0;
+    if (pl.hop && shotRelT < 0.55) {
+      const hu = shotRelT / 0.55;
+      y = Math.sin(hu * Math.PI) * 0.26;
+      if (hu > 0.82) spawnDust(x, 0.18, z, 0.48 * (1 - hu) * 4, 0.5);
+    }
+
+    // Auto face travel vector while moving, then turn smoothly to target
+    let ry = lerpAng(pl.startRy, pl.endRy, smooth(clamp(shotRelT / 0.45)));
+    if (isMovingNow) {
+      const moveYaw = yawTo(pl.startX, pl.startZ, pl.endX, pl.endZ);
+      ry = lerpAng(pl.startRy, moveYaw, smooth(clamp(shotRelT / 0.22)));
+      // Footstep dust puffs behind moving character
+      const puffPh = (distNow * 1.4) % 1;
+      spawnDust(x - Math.sin(moveYaw) * 0.35, 0.16 + puffPh * 0.18, z - Math.cos(moveYaw) * 0.35, 0.22 + puffPh * 0.38, 0.48 * (1 - puffPh));
+    }
+
+    c.root.visible = true;
+    c.root.position.set(x, y, z);
+    c.root.rotation.set(0, ry, 0);
+    c.root.updateMatrixWorld(true);
+    posMap.set(id, { x, z, y, ry, pl, distNow, isMovingNow });
+  }
+
+  // Optional facing override toward another actor or prop
+  for (const [id, c] of ACTORS.entries()) {
+    const info = posMap.get(id);
+    if (!info.isMovingNow && info.pl.faceAt) {
+      let tx = null, tz = null;
+      if (ACTORS.has(info.pl.faceAt)) {
+        const o = posMap.get(info.pl.faceAt); tx = o.x; tz = o.z;
+      } else if (PROPS.has(info.pl.faceAt)) {
+        const o = PROPS.get(info.pl.faceAt).obj.position; tx = o.x; tz = o.z;
+      }
+      if (tx != null) {
+        const dest = yawTo(info.x, info.z, tx, tz);
+        info.ry = lerpAng(info.ry, dest, smooth(clamp(shotRelT / 0.38)));
+        c.root.rotation.y = info.ry;
+        c.root.updateMatrixWorld(true);
+      }
+    }
+  }
+
+  // Second pass: distance-synced locomotion, smooth IK pose blending, blink, lip sync, bubbles
+  for (const [id, c] of ACTORS.entries()) {
+    const { pl, distNow, isMovingNow } = posMap.get(id);
+    const locoClip = isMovingNow ? (pl.moveMode === 'run' ? 'run' : pl.moveMode === 'sneak' ? 'sneak_pose' : 'walk') : 'idle';
+    const strideLen = locoClip === 'run' ? 2.4 : locoClip === 'sneak_pose' ? 0.9 : 1.35;
+    const locoPhase = distNow / strideLen;
+
+    let ptTarget = null;
+    if (pl.pointAt) {
+      if (ACTORS.has(pl.pointAt)) ptTarget = headC(ACTORS.get(pl.pointAt));
+      else if (PROPS.has(pl.pointAt)) ptTarget = PROPS.get(pl.pointAt).obj.position.clone().add(V(0, 0.7, 0));
+    }
+    let lookTarget = null;
+    if (pl.faceAt && ACTORS.has(pl.faceAt)) lookTarget = headC(ACTORS.get(pl.faceAt));
+    else if (active.cam?.target && active.cam.target !== id && ACTORS.has(active.cam.target)) {
+      lookTarget = headC(ACTORS.get(active.cam.target));
+    }
+
+    const blendK = clamp(shotRelT / 0.28);
+    applySmoothPose(c, pl.pose, pl.prevPose, blendK, t, locoClip, locoPhase, ptTarget, lookTarget, shotRelT);
+
+    // Blink + lip sync
+    const blinkCycle = (t + c.phase * 1.9) % 3.7;
+    const isBlink = blinkCycle > 3.55;
+    const speaking = isTalking(pl.lipSyncLine, t);
+    const mood = speaking ? (TALK_PAIR[pl.mood] || 'talk') : (isBlink && (pl.mood === 'calm' || pl.mood === 'listen') ? 'blinkm' : pl.mood);
+    setFace(c, mood);
+
+    // Reaction bubble pop-in spring
+    if (pl.bubble && BUBBLES[pl.bubble]) {
+      const sp = BUBBLES[pl.bubble];
+      const hc = headC(c);
+      const pop = Math.min(1.0, eout(clamp(shotRelT / 0.2)));
+      sp.visible = true;
+      sp.scale.setScalar(0.44 * pop);
+      sp.position.set(hc.x + 0.34, hc.y + 0.45 + 0.04 * Math.sin(t * 9 + c.phase), hc.z);
+    }
+    if (pl.glow) {
+      const hc = headC(c);
+      GLOW_BURST.visible = true;
+      GLOW_BURST.position.set(hc.x, hc.y - 0.15, hc.z - 0.45);
+      GLOW_BURST.scale.setScalar(2.2 + 0.25 * Math.sin(t * 5));
+    }
+  }
+
+  ACTOR_LIST.forEach(c => SR.updateLimbs(c));
+  applyCamera(active, t);
+
+  // Follow camera focus with crisp sun shadow frustum
+  sun.target.position.copy(focus);
+  sun.position.copy(focus).addScaledVector(SUNDIR, 55);
+  const sc = sun.shadow.camera;
+  sc.left = sc.bottom = -16; sc.right = sc.top = 16; sc.near = 2; sc.far = 120; sc.updateProjectionMatrix();
+
+  post.bokeh.enabled = !!dofOn;
+  if (dofOn) {
+    post.bokeh.uniforms.focus.value = dofOn[0];
+    post.bokeh.uniforms.aperture.value = dofOn[1];
+  }
+  U.uTime.value = t;
+  post.render();
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+window.DUR = TOTAL_DUR;
+window.frame = frame;
+window.ready = true;
