@@ -88,19 +88,23 @@ async def synth_line(
 ) -> list[tuple[str, float]]:
     """Synthesize a single line and collect (word, offset_seconds) boundaries with retries."""
     last_exc: Exception | None = None
-    candidates = [voice, voice, voice] + [v for v in BACKUP_VOICES if v != voice]
+    candidates = [voice, voice] + [v for v in BACKUP_VOICES if v != voice]
     for attempt in range(1, retries + 1):
         try_voice = candidates[min(attempt - 1, len(candidates) - 1)]
         try:
-            comm = edge_tts.Communicate(text, voice=try_voice, rate=rate, boundary="WordBoundary")
-            boundaries: list[tuple[str, float]] = []
-            with open(out_mp3, "wb") as f:
-                async for chunk in comm.stream():
-                    ctype = chunk.get("type")
-                    if ctype == "audio":
-                        f.write(chunk["data"])
-                    elif ctype == "WordBoundary":
-                        boundaries.append((chunk["text"], chunk["offset"] / 1e7))
+            async def _fetch() -> list[tuple[str, float]]:
+                comm = edge_tts.Communicate(text, voice=try_voice, rate=rate, boundary="WordBoundary")
+                bounds: list[tuple[str, float]] = []
+                with open(out_mp3, "wb") as f:
+                    async for chunk in comm.stream():
+                        ctype = chunk.get("type")
+                        if ctype == "audio":
+                            f.write(chunk["data"])
+                        elif ctype == "WordBoundary":
+                            bounds.append((chunk["text"], chunk["offset"] / 1e7))
+                return bounds
+
+            boundaries = await asyncio.wait_for(_fetch(), timeout=25.0)
             if not Path(out_mp3).exists() or Path(out_mp3).stat().st_size == 0:
                 raise RuntimeError("edge-tts returned empty audio stream")
             return boundaries

@@ -221,33 +221,45 @@ const PROPS = new Map();
 });
 
 // ---------- 2D cartoon FX sprites (bubbles, dust puffs, glow burst) ----------
-function makeBubble(drawFn, scale = 0.42) {
+function makeBubble(drawFn, scale = 0.42, depthTest = false, renderOrder = 10) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   drawFn(cv.getContext('2d'));
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false }));
-  s.scale.setScalar(scale); s.visible = false; s.renderOrder = 10; scene.add(s);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest, depthWrite: false }));
+  s.scale.setScalar(scale); s.visible = false; s.renderOrder = renderOrder; scene.add(s);
   return s;
 }
 const badgeBubble = (sym, col) => makeBubble(g => {
   g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 60, 48, 0, 7); g.fill();
   g.lineWidth = 7; g.strokeStyle = '#2a1612'; g.stroke();
-  g.fillStyle = col; g.font = 'bold 72px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, 64, 86);
-}, 0.44);
+  if (sym === '*') {
+    g.fillStyle = col; g.strokeStyle = '#2a1612'; g.lineWidth = 5; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 31 : 13;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = 64 + Math.cos(a) * r, py = 60 + Math.sin(a) * r;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath(); g.fill(); g.stroke();
+  } else {
+    g.fillStyle = col; g.font = 'bold 72px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, 64, 86);
+  }
+}, 0.40);
 const BUBBLES = {
   '!': badgeBubble('!', '#ef4444'),
   '?': badgeBubble('?', '#2563eb'),
-  '*': badgeBubble('★', '#facc15'),
+  '*': badgeBubble('*', '#facc15'),
   'i': badgeBubble('i', '#10b981'),
 };
 
 const GLOW_BURST = makeBubble(g => {
-  const gr = g.createRadialGradient(64, 64, 6, 64, 64, 62);
-  gr.addColorStop(0, 'rgba(255,244,176,0.95)');
-  gr.addColorStop(0.5, 'rgba(255,204,90,0.42)');
+  const gr = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,244,176,0.72)');
+  gr.addColorStop(0.45, 'rgba(255,204,90,0.32)');
   gr.addColorStop(1, 'rgba(255,204,90,0.0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-}, 2.4);
+}, 1.85, true, 1);
 
 const DUST_POOL = [];
 const dustTex = (() => {
@@ -449,6 +461,9 @@ function applyInterpolatedMood(prevName, curName, k, glowMats) {
         if (!gm.userData.baseCol) gm.userData.baseCol = gm.color.clone();
         gm.color.copy(gm.userData.baseCol).multiplyScalar(0.55 + glowAmt * 0.55);
       }
+      if (gm && gm.userData && gm.userData.beamFade) {
+        gm.opacity = clamp((glowAmt - 0.55) * 0.16, 0.0, 0.24);
+      }
     }
   }
 }
@@ -467,6 +482,7 @@ function look(pos, tgt, fov = 44, roll = 0) {
 }
 
 function applyCamera(shot, t) {
+  dofOn = null;
   const rawU = clamp((t - shot.t0) / Math.max(0.25, shot.dur));
   const uBurst = eout(clamp(rawU * 1.35));
   const uDrift = eio(rawU);
@@ -476,76 +492,83 @@ function applyCamera(shot, t) {
   const actorB = ACTORS.get(cam.toTarget) || ACTOR_LIST[1] || actorA;
   const hcA = actorA ? headC(actorA) : V(0, 1.4, 0);
   const hcB = actorB ? headC(actorB) : V(1.5, 1.4, 0);
-  const fwdA = actorA ? dirW(actorA, 0, 0, 1) : V(0, 0, 1);
-  const rightA = actorA ? dirW(actorA, 1, 0, 0) : V(1, 0, 0);
   const propEntry = cam.propTarget ? PROPS.get(cam.propTarget) : null;
-  const propPos = propEntry ? propEntry.obj.position.clone().add(V(0, 0.7, 0)) : hcA;
+  const propPos = propEntry ? propEntry.obj.position.clone().add(V(0, 0.55, 0)) : hcA;
   const aspect = WW / HH;
   const breatheX = Math.sin(t * 0.9) * 0.04;
   const breatheY = Math.cos(t * 1.1) * 0.03;
 
+  // Keep actor framing cleanly on viewer (+Z) hemisphere with portrait-safe distance
+  const visibleXs = ACTOR_LIST.map(a => headC(a).x);
+  const spanAll = Math.max(3.6, Math.max(...visibleXs) - Math.min(...visibleXs) + 2.4);
+  const cxAll = (Math.max(...visibleXs) + Math.min(...visibleXs)) * 0.5;
+  const fitDist = (span, fovDeg) => Math.max(5.0, span / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg / 2)) * aspect));
+
   if (preset === 'establish_crane') {
-    const mid = hcA.clone().lerp(hcB, 0.5);
-    const p0 = V(mid.x - 4.2, 6.2, mid.z + 10.5);
-    const p1 = V(mid.x + 1.1, 2.3, mid.z + 6.8);
-    look(p0.lerp(p1, uBurst).add(V(breatheX, breatheY, 0)), V(mid.x, 1.25, mid.z - 0.8), 48);
+    const mid = V(cxAll, 1.15, hcA.z * 0.35);
+    const fov = 50;
+    const d = fitDist(spanAll + 1.0, fov);
+    const p0 = V(mid.x - 2.6, 5.2, mid.z + d + 2.4);
+    const p1 = V(mid.x + 0.6, 2.35, mid.z + d);
+    look(p0.lerp(p1, uBurst).add(V(breatheX, breatheY, 0)), V(mid.x, 1.05, mid.z - 0.5), fov);
   } else if (preset === 'hero_low') {
-    const d = lerp(3.1, 2.15, uDrift);
-    const dir = fwdA.clone().multiplyScalar(0.88).addScaledVector(rightA, 0.42).normalize();
-    const pos = hcA.clone().addScaledVector(dir, d).add(V(breatheX, lerp(-0.55, -0.25, uBurst) + breatheY, 0));
-    look(pos, hcA.clone().add(V(0, -0.08, 0)), 38);
-    dofOn = [pos.distanceTo(hcA), 0.009];
+    const d = lerp(4.6, 3.6, uDrift);
+    const pos = V(hcA.x + lerp(-0.9, 0.5, uDrift) + breatheX, lerp(1.05, 1.32, uBurst) + breatheY, hcA.z + d);
+    look(pos, hcA.clone().add(V(0, -0.22, 0)), 44);
+    dofOn = [pos.distanceTo(hcA), 0.004];
   } else if (preset === 'track_follow') {
-    const side = rightA.clone().multiplyScalar(2.4);
-    const pos = hcA.clone().add(side).addScaledVector(fwdA, 2.8).add(V(0, 0.25 + breatheY, 0));
-    look(pos, hcA.clone().add(V(0, -0.15, 0)), 42);
-    dofOn = [pos.distanceTo(hcA), 0.007];
+    const pos = V(hcA.x + lerp(1.8, -0.8, uDrift), 1.65 + breatheY, hcA.z + 5.6);
+    look(pos, hcA.clone().add(V(0, -0.22, 0)), 46);
+    dofOn = [pos.distanceTo(hcA), 0.0035];
   } else if (preset === 'two_shot') {
     const mid = hcA.clone().lerp(hcB, 0.5);
-    const span = Math.max(1.8, hcA.distanceTo(hcB));
-    const fov = 44;
-    const dist = Math.max(4.0, (span + 1.6) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect));
-    const pos = V(mid.x + lerp(1.0, -0.9, uDrift) + breatheX, 1.65 + breatheY, mid.z + dist);
-    look(pos, mid.clone().add(V(0, -0.12, 0)), fov);
+    const span = Math.max(2.6, hcA.distanceTo(hcB) + 2.0);
+    const fov = 46;
+    const dist = fitDist(span, fov);
+    const pos = V(mid.x + lerp(0.9, -0.8, uDrift) + breatheX, 1.65 + breatheY, mid.z + dist);
+    look(pos, mid.clone().add(V(0, -0.18, 0)), fov);
   } else if (preset === 'ots_actor') {
-    const pos = hcB.clone().addScaledVector(fwdA, -1.6).addScaledVector(rightA, -0.65).add(V(0, 0.2, 0));
-    look(pos, hcA.clone().add(V(0, -0.05, 0)), 38);
-    dofOn = [pos.distanceTo(hcA), 0.011];
+    const pos = V((hcA.x + hcB.x) * 0.5 + (hcB.x >= hcA.x ? 1.5 : -1.5), 1.65, Math.max(hcA.z, hcB.z) + 4.8);
+    look(pos, hcA.clone().add(V(0, -0.12, 0)), 42);
+    dofOn = [pos.distanceTo(hcA), 0.0045];
   } else if (preset === 'ots_prop') {
-    const pos = V(propPos.x + lerp(1.2, 0.4, uBurst), propPos.y + 1.15, propPos.z + lerp(4.2, 3.0, uDrift));
-    look(pos, propPos, 38);
-    dofOn = [pos.distanceTo(propPos), 0.01];
+    const pos = V(propPos.x + lerp(1.3, 0.4, uBurst), propPos.y + 1.35, propPos.z + lerp(4.8, 3.8, uDrift));
+    look(pos, propPos.clone().add(V(0, 0.2, 0)), 42);
+    dofOn = [pos.distanceTo(propPos), 0.0045];
   } else if (preset === 'whip_pan') {
     const w = eio(clamp((rawU - 0.3) / 0.24));
     const mid = hcA.clone().lerp(hcB, 0.5);
-    const pos = V(mid.x, 1.55 + breatheY, mid.z + 4.4 - 0.4 * uDrift);
-    const tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.06, 0));
-    look(pos, tgt, 38, (w > 0.05 && w < 0.95) ? 0.075 : 0);
-    dofOn = [pos.distanceTo(tgt), 0.01];
+    const pos = V(mid.x, 1.65 + breatheY, Math.max(hcA.z, hcB.z) + 5.6 - 0.3 * uDrift);
+    const tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.18, 0));
+    look(pos, tgt, 42, (w > 0.05 && w < 0.95) ? 0.065 : 0);
+    dofOn = [pos.distanceTo(tgt), 0.0035];
   } else if (preset === 'dolly_zoom') {
-    const dz = lerp(1.7, 3.8, uDrift);
-    const fov = 2 * Math.atan(0.55 / dz) * 180 / Math.PI;
-    const pos = hcA.clone().addScaledVector(fwdA.clone().setY(0).normalize(), dz).add(V(0, 0.05, 0));
-    look(pos, hcA.clone().add(V(0, -0.08 * uDrift, 0)), clamp(fov, 18, 56), -0.075 * uDrift);
-    dofOn = [dz, 0.012];
+    const dz = lerp(3.4, 5.6, uDrift);
+    const fov = 2 * Math.atan(1.35 / dz) * 180 / Math.PI;
+    const pos = V(hcA.x + 0.35, 1.58, hcA.z + dz);
+    look(pos, hcA.clone().add(V(0, -0.18, 0)), clamp(fov, 26, 54), -0.055 * uDrift);
+    dofOn = [dz, 0.0045];
   } else if (preset === 'orbit_reveal') {
-    const ang = lerp(-0.95, 0.95, uDrift);
-    const r = lerp(4.8, 3.9, uDrift);
-    const pos = V(hcA.x + Math.sin(ang) * r, 1.9 + 0.4 * Math.sin(ang), hcA.z + Math.cos(ang) * r);
-    look(pos, hcA.clone().add(V(0, -0.08, 0)), 42);
+    const ang = lerp(-0.55, 0.55, uDrift);
+    const r = lerp(5.8, 5.0, uDrift);
+    const pos = V(hcA.x + Math.sin(ang) * r, 2.0 + 0.25 * Math.cos(ang), Math.max(hcA.z, 0.6) + Math.cos(ang) * r);
+    look(pos, hcA.clone().add(V(0, -0.15, 0)), 45);
   } else if (preset === 'dramatic_push') {
-    const pos = V(hcA.x + 0.2, 1.48, hcA.z + lerp(3.8, 1.95, uBurst));
-    look(pos, hcA.clone().add(V(0, -0.05, 0)), 36, 0.03 * uDrift);
-    dofOn = [pos.distanceTo(hcA), 0.012];
+    const pos = V(hcA.x + lerp(-0.8, 0.25, uBurst), 1.58, hcA.z + lerp(5.6, 3.6, uBurst));
+    look(pos, hcA.clone().add(V(0, -0.18, 0)), 42, 0.025 * uDrift);
+    dofOn = [pos.distanceTo(hcA), 0.004];
   } else if (preset === 'action_tilt') {
     const mid = hcA.clone().lerp(hcB, 0.5);
-    const pos = V(mid.x - 1.2 + uDrift * 1.4, 1.15, mid.z + 4.8);
-    look(pos, mid.clone().add(V(0, 0.1, 0)), 46, 0.11 * Math.sin(rawU * Math.PI));
+    const dist = fitDist(Math.max(3.2, hcA.distanceTo(hcB) + 1.8), 46);
+    const pos = V(mid.x - 0.9 + uDrift * 1.4, 1.35, mid.z + dist);
+    look(pos, mid.clone().add(V(0, -0.05, 0)), 46, 0.09 * Math.sin(rawU * Math.PI));
   } else {
     // wide_pullback
-    const mid = hcA.clone().lerp(hcB, 0.5);
-    const pos = V(mid.x + lerp(-0.8, 1.2, uDrift), lerp(1.9, 3.8, uDrift), mid.z + lerp(5.0, 9.8, uDrift));
-    look(pos, V(mid.x, 1.25, mid.z - 0.8), 46);
+    const mid = V(cxAll, 1.15, hcA.z * 0.35);
+    const fov = 48;
+    const d = fitDist(spanAll + 0.6, fov);
+    const pos = V(mid.x + lerp(-0.6, 0.8, uDrift), lerp(2.0, 3.6, uDrift), mid.z + lerp(d - 0.8, d + 2.2, uDrift));
+    look(pos, V(mid.x, 1.05, mid.z - 0.4), fov);
   }
 }
 
@@ -616,10 +639,24 @@ function frame(t) {
   for (const [id, c] of ACTORS.entries()) {
     const pl = active.actorPlans[id];
     const moveU = eio(clamp(uShot * (pl.moveMode === 'run' ? 1.15 : 1.0)));
-    const x = lerp(pl.startX, pl.endX, moveU);
-    const z = lerp(pl.startZ, pl.endZ, moveU);
+    let x = lerp(pl.startX, pl.endX, moveU);
+    let z = lerp(pl.startZ, pl.endZ, moveU);
     const distNow = Math.hypot(x - pl.startX, z - pl.startZ);
     const isMovingNow = pl.dist > 0.25 && moveU < 0.96 && pl.moveMode !== 'stay';
+
+    // Gentle radial pushout so actors never clip inside visible props
+    for (const [, { obj: pObj, spec: pSpec }] of PROPS.entries()) {
+      if (!pObj.visible) continue;
+      if (pSpec.world && pSpec.world !== active.worldName) continue;
+      const minR = 0.48 * (pSpec.scale ?? 1) + 0.36;
+      const dx = x - pObj.position.x;
+      const dz = z - pObj.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < minR) {
+        if (d < 0.01) { z = pObj.position.z + minR; }
+        else { const push = minR / d; x = pObj.position.x + dx * push; z = pObj.position.z + dz * push; }
+      }
+    }
 
     // Reaction hop parabola
     let y = 0;
@@ -699,14 +736,14 @@ function frame(t) {
       const hc = headC(c);
       const pop = Math.min(1.0, eout(clamp(shotRelT / 0.2)));
       sp.visible = true;
-      sp.scale.setScalar(0.44 * pop);
-      sp.position.set(hc.x + 0.34, hc.y + 0.45 + 0.04 * Math.sin(t * 9 + c.phase), hc.z);
+      sp.scale.setScalar(0.40 * pop);
+      sp.position.set(hc.x + 0.32, hc.y + 0.52 + 0.04 * Math.sin(t * 9 + c.phase), hc.z);
     }
     if (pl.glow) {
       const hc = headC(c);
       GLOW_BURST.visible = true;
-      GLOW_BURST.position.set(hc.x, hc.y - 0.15, hc.z - 0.45);
-      GLOW_BURST.scale.setScalar(2.2 + 0.25 * Math.sin(t * 5));
+      GLOW_BURST.position.set(hc.x, hc.y - 0.15, hc.z - 0.55);
+      GLOW_BURST.scale.setScalar(1.85 + 0.18 * Math.sin(t * 5));
     }
   }
 

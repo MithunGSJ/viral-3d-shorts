@@ -469,7 +469,9 @@ function buildHarborDock(toon) {
   addMesh(lh, new THREE.CylinderGeometry(1.15, 1.15, 1.5, 14), lanternMat, 0, 12.9, 0, { cast: false });
   addMesh(lh, new THREE.ConeGeometry(1.65, 1.5, 16), toon('#282b33', { rim: 0.4 }), 0, 14.3, 0, { ink: 0.014 });
   const beamGroup = new THREE.Group(); beamGroup.position.set(0, 12.9, 0);
-  const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3a8', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3a8', transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  beamMat.userData = { beamFade: true };
+  glowMats.push(beamMat);
   const beam = new THREE.Mesh(new THREE.ConeGeometry(4.5, 32, 16, 1, true), beamMat);
   beam.rotation.z = Math.PI / 2; beam.position.x = -16; beamGroup.add(beam);
   lh.add(beamGroup);
@@ -735,11 +737,19 @@ export function buildStoryProp(kind, toon, color = '#d98a38') {
   const g = new THREE.Group();
   const c = toon(color, { rim: 0.45 });
   if (kind === 'crate') {
-    addMesh(g, new RoundedBoxGeometry(1.0, 0.95, 1.0, 2, 0.05), c, 0, 0.48, 0, { ink: 0.014 });
+    addMesh(g, new RoundedBoxGeometry(0.84, 0.74, 0.84, 2, 0.05), c, 0, 0.37, 0, { ink: 0.013 });
   } else if (kind === 'barrel') {
     addMesh(g, new THREE.CylinderGeometry(0.45, 0.45, 1.15, 14), c, 0, 0.58, 0, { ink: 0.014 });
     for (const ry of [0.22, 0.94]) addMesh(g, new THREE.TorusGeometry(0.46, 0.04, 6, 18), toon('#2e2b2a', { rim: 0.3 }), 0, ry, 0, { rx: Math.PI / 2 });
-  } else if (kind === 'gold_pile' || kind === 'coin_stack') {
+  } else if (kind === 'coin_stack') {
+    const gm = toon('#facc15', { rim: 0.85 });
+    const stacks = [[-0.24, -0.06, 5], [0.2, -0.14, 3], [0.06, 0.2, 4]];
+    for (const [sx, sz, n] of stacks) {
+      for (let i = 0; i < n; i++) {
+        addMesh(g, new THREE.CylinderGeometry(0.18, 0.18, 0.065, 18), gm, sx, 0.035 + i * 0.068, sz, { ink: 0.008 });
+      }
+    }
+  } else if (kind === 'gold_pile') {
     const gm = toon('#facc15', { rim: 0.8 });
     for (let i = 0; i < 6; i++) addMesh(g, new RoundedBoxGeometry(0.55, 0.22, 0.28, 2, 0.03), gm, (i % 3 - 1) * 0.32, 0.12 + Math.floor(i / 3) * 0.22, (i % 2 - 0.5) * 0.25, { ink: 0.01 });
   } else if (kind === 'sack') {
