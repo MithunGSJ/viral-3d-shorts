@@ -50,14 +50,14 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
             pad[m] = sum(np.sin(2 * np.pi * f * tm) for f in freqs) / 3.0 * 0.25
 
     beat_ph = (t * 2.15) % 1.0
-    kick = np.sin(2 * np.pi * (55.0 + 38.0 * np.exp(-beat_ph * 22.0)) * t) * np.exp(-beat_ph * 16.0) * 0.22
-    plucked = np.sin(2 * np.pi * (293.66 * np.where((t // 0.465).astype(int) % 2 == 0, 1.0, 1.189)) * t) * np.exp(-((t % 0.465) * 14.0)) * 0.06
-    mix = (pad + kick + plucked) * 0.16
+    kick = np.sin(2 * np.pi * (55.0 + 38.0 * np.exp(-beat_ph * 22.0)) * t) * np.exp(-beat_ph * 16.0) * 0.28
+    plucked = np.sin(2 * np.pi * (293.66 * np.where((t // 0.465).astype(int) % 2 == 0, 1.0, 1.189)) * t) * np.exp(-((t % 0.465) * 14.0)) * 0.11
+    mix = (pad + kick + plucked) * 0.42
 
     # 2. Procedural SFX helpers
     rng = np.random.default_rng(7)
 
-    def add_whoosh(t0: float, dur_s: float = 0.36, gain: float = 0.20) -> None:
+    def add_whoosh(t0: float, dur_s: float = 0.36, gain: float = 0.44) -> None:
         i0 = max(0, int(t0 * sr))
         ln = min(n - i0, int(dur_s * sr))
         if ln <= 10:
@@ -69,7 +69,7 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         smooth = np.convolve(noise, np.ones(18, dtype=np.float32) / 18.0, mode="same")
         mix[i0 : i0 + ln] += smooth * env * gain
 
-    def add_pop(t0: float, gain: float = 0.22) -> None:
+    def add_pop(t0: float, gain: float = 0.46) -> None:
         i0 = max(0, int(t0 * sr))
         ln = min(n - i0, int(0.11 * sr))
         if ln <= 10:
@@ -79,7 +79,7 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         wave_s = np.sin(2 * np.pi * np.cumsum(freq) / sr) * np.exp(-lt * 38.0)
         mix[i0 : i0 + ln] += wave_s * gain
 
-    def add_ding(t0: float, gain: float = 0.18) -> None:
+    def add_ding(t0: float, gain: float = 0.42) -> None:
         i0 = max(0, int(t0 * sr))
         ln = min(n - i0, int(0.55 * sr))
         if ln <= 10:
@@ -88,7 +88,7 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         s = (np.sin(2 * np.pi * 880.0 * lt) + 0.45 * np.sin(2 * np.pi * 1318.5 * lt)) * np.exp(-lt * 5.2)
         mix[i0 : i0 + ln] += s * gain
 
-    def add_thud(t0: float, gain: float = 0.24) -> None:
+    def add_thud(t0: float, gain: float = 0.50) -> None:
         i0 = max(0, int(t0 * sr))
         ln = min(n - i0, int(0.28 * sr))
         if ln <= 10:
@@ -96,6 +96,21 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         lt = np.arange(ln, dtype=np.float32) / sr
         s = np.sin(2 * np.pi * (48.0 + 62.0 * np.exp(-lt * 18.0)) * lt) * np.exp(-lt * 12.0)
         mix[i0 : i0 + ln] += s * gain
+
+    def add_sizzle(t0: float, dur_s: float = 1.6, gain: float = 0.16) -> None:
+        i0 = max(0, int(t0 * sr))
+        ln = min(n - i0, int(dur_s * sr))
+        if ln <= 10:
+            return
+        lt = np.linspace(0, 1, ln, dtype=np.float32)
+        env = np.sin(np.pi * np.clip(lt, 0.0, 1.0))
+        noise = rng.normal(0, 1, ln).astype(np.float32)
+        hp = noise - np.convolve(noise, np.ones(6, dtype=np.float32) / 6.0, mode="same")
+        mix[i0 : i0 + ln] += hp * env * gain
+
+    def add_smash(t0: float, gain: float = 0.62) -> None:
+        add_thud(t0, gain=gain)
+        add_sizzle(t0, dur_s=0.45, gain=0.42)
 
     lines_map = {l["id"]: l for l in (timing.get("lines") or [])}
     prev_world = story.get("world")
@@ -115,11 +130,23 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         if any(a.get("glow") for a in cast_map.values()):
             add_ding(t0 + 0.08)
         if any(a.get("hop") for a in cast_map.values()):
-            add_thud(t0 + 0.26, gain=0.14)
+            add_thud(t0 + 0.26, gain=0.28)
+        for pa in (s.get("propAnims") or {}).values():
+            eff = pa.get("effect", "")
+            if eff == "pop_in" or pa.get("colorTo"):
+                add_pop(t0 + 0.14)
+            if pa.get("steam") or eff == "steam":
+                add_sizzle(t0 + 0.2, dur_s=2.0)
+            if pa.get("burst") or eff == "smash":
+                add_smash(t0 + 0.35)
         prev_world = w
 
     fade = np.minimum(1.0, np.minimum(t / 0.4, np.maximum(0.0, (duration - t) / 0.8)))
-    mix = np.nan_to_num(np.tanh(mix * 1.15) * fade * 0.55, nan=0.0, posinf=0.0, neginf=0.0)
+    mix = np.nan_to_num(mix, nan=0.0, posinf=0.0, neginf=0.0)
+    rms = float(np.sqrt(np.mean(mix * mix))) + 1e-6
+    if rms < 0.055:
+        mix = mix * min(3.0, 0.055 / rms)
+    mix = np.nan_to_num(np.tanh(mix * 1.1) * fade * 0.82, nan=0.0, posinf=0.0, neginf=0.0)
     pcm = np.clip(mix * 32767.0, -32767, 32767).astype(np.int16)
 
     with wave.open(str(out_wav), "wb") as wf:
@@ -204,6 +231,7 @@ def main() -> None:
     env["PAGE"] = "story.html"
     env["XQ"] = f"&ep={args.episode}"
     env["CAP_Y"] = str(args.cap_y)
+    env["CAP_MODE"] = "phrase"
 
     rel_ep = f"../episodes/{args.episode}"
     if args.stills:
@@ -240,11 +268,11 @@ def main() -> None:
             "-filter_complex",
             "[0:v][1:v]overlay=0:0:shortest=1[v];"
             "[2:a]asplit=2[vsc][vmix];"
-            "[3:a][vsc]sidechaincompress=threshold=0.02:ratio=5:attack=25:release=300[bg];"
-            "[vmix][bg]amix=inputs=2:duration=first:weights=1 0.65,loudnorm=I=-14:TP=-1.5:LRA=9[a]",
+            "[3:a][vsc]sidechaincompress=threshold=0.04:ratio=2.6:attack=20:release=260[bg];"
+            "[vmix][bg]amix=inputs=2:duration=first:weights=1 0.58,loudnorm=I=-14:TP=-1.5:LRA=9[a]",
             "-map", "[v]", "-map", "[a]",
             "-c:v", "libx264", "-crf", "19", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-shortest",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest",
             str(final_mp4),
         ],
         cwd=ep_dir,

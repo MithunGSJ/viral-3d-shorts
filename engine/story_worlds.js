@@ -151,6 +151,19 @@ function addBirds(group, R, count = 7, yBase = 16, radius = 32) {
   return birds;
 }
 
+let _softDotTex = null;
+function getSoftDotTex() {
+  if (_softDotTex) return _softDotTex;
+  _softDotTex = makeCanvasTex(64, 64, (c) => {
+    const gr = c.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gr.addColorStop(0, 'rgba(255,255,255,1.0)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,0.72)');
+    gr.addColorStop(1, 'rgba(255,255,255,0.0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+  });
+  return _softDotTex;
+}
+
 function addAmbientDust(group, R, color = '#fff0d0', count = 220, area = 28, h = 7) {
   const pg = new THREE.BufferGeometry();
   const arr = new Float32Array(count * 3);
@@ -160,7 +173,7 @@ function addAmbientDust(group, R, color = '#fff0d0', count = 220, area = 28, h =
     arr[i * 3 + 2] = (R() - 0.5) * area;
   }
   pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-  const mat = new THREE.PointsMaterial({ color, size: 0.09, transparent: true, opacity: 0.55, depthWrite: false });
+  const mat = new THREE.PointsMaterial({ color, map: getSoftDotTex(), size: 0.14, transparent: true, opacity: 0.62, depthWrite: false, alphaTest: 0.02 });
   const pts = new THREE.Points(pg, mat);
   group.add(pts);
   return pts;
@@ -445,10 +458,10 @@ function buildHarborDock(toon) {
       c.fillStyle = ['#9c7049', '#825836', '#a87a52', '#7a5230'][Math.floor(R() * 4)];
       c.fillRect(0, y + 2, 256, 28);
     }
-  }, 4, 5);
-  addMesh(g, new RoundedBoxGeometry(13, 0.36, 17, 2, 0.06), toon('#ffffff', { rim: 0.25, map: plankTex }), 0, -0.18, -1.5, { ink: 0.014, cast: false });
-  for (const px of [-6.0, 6.0]) {
-    for (const pz of [5, 0, -5, -9.5]) {
+  }, 4, 6);
+  addMesh(g, new RoundedBoxGeometry(15, 0.36, 22, 2, 0.06), toon('#ffffff', { rim: 0.25, map: plankTex }), 0, -0.18, 1.0, { ink: 0.014, cast: false });
+  for (const px of [-6.9, 6.9]) {
+    for (const pz of [8, 3, -2, -7.5]) {
       addMesh(g, new THREE.CylinderGeometry(0.26, 0.28, 2.2, 10), toon('#593b24', { rim: 0.25 }), px, 0.35, pz, { ink: 0.012 });
     }
   }
@@ -736,6 +749,7 @@ export const WORLD_BUILDERS = {
 export function buildStoryProp(kind, toon, color = '#d98a38') {
   const g = new THREE.Group();
   const c = toon(color, { rim: 0.45 });
+  g.userData.tintMats = [c];
   if (kind === 'crate') {
     addMesh(g, new RoundedBoxGeometry(0.84, 0.74, 0.84, 2, 0.05), c, 0, 0.37, 0, { ink: 0.013 });
   } else if (kind === 'barrel') {

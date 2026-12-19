@@ -186,7 +186,8 @@ class StoryShot(BaseModel):
     cam_to_target: str
     cam_prop_target: str
     prop_effect_id: str
-    prop_effect: Literal["none", "bob", "spin", "shake", "pop_in"]
+    prop_effect: Literal["none", "bob", "spin", "shake", "pop_in", "melt", "steam", "smash"]
+    prop_color_to: str = Field(description="Optional #RRGGBB hex to animate prop color to, or empty string")
     show_train: bool
     actor_actions: list[ShotActorAction]
 
@@ -375,8 +376,13 @@ def build_story_files(bundle: StoryEpisodeBundle) -> tuple[dict, list[dict], dic
             actor_map[cid] = ad
 
         so: dict = {"lineId": lid, "world": w, "mood": m, "cam": cam, "cast": actor_map}
-        if rs and rs.prop_effect_id in prop_ids and rs.prop_effect != "none":
-            so["propAnims"] = {rs.prop_effect_id: {"effect": rs.prop_effect}}
+        if rs and rs.prop_effect_id in prop_ids and (rs.prop_effect != "none" or rs.prop_color_to.strip()):
+            pa: dict = {}
+            if rs.prop_effect != "none":
+                pa["effect"] = rs.prop_effect
+            if rs.prop_color_to.strip():
+                pa["colorTo"] = gbg.normalize_hex(rs.prop_color_to, "#1e293b")
+            so["propAnims"] = {rs.prop_effect_id: pa}
         if w == "desert_rail":
             if rs and rs.show_train:
                 so["train"] = {"x0": -34 + li * 4, "x1": 16 + li * 4, "visible": True}
@@ -439,8 +445,9 @@ def generate_story(
         "- Shift lighting mood purposefully (`day` or `bright` in setup -> `golden`/`sunset` on escalation -> `night` or `storm` on `wait`/`pivot` 'You see,' reveal -> `golden`/`day` or `night` on payoff).\n"
         "- Cast 3 characters (`hero`, `doubter`, `crowd1`) with bold contrasting shirt colors (`#RRGGBB`), varied `pattern_kind`/`details`/`hat`/`moust`/`glasses`, spaced clearly in stage bounds (`start_x` in [-3.5, 3.5], `start_z` in [-2.5, 2.5]).\n"
         "- Give characters CLEAN, PURPOSEFUL MOVEMENT across shots (`move_mode='walk'`/`'run'`/`'sneak'` moving 1.2m-3.2m across `[-4.0, 4.0] x [-3.5, 3.5]`), facing each other (`face_at`) or props (`point_at`), using `hop=true` on shocks/cheers and `glow=true` on `pivot`!\n"
-        "- Spawn 1-3 story props from the allowed kinds and trigger `prop_effect` (`pop_in`/`bob`/`spin`/`shake`) on key beats.\n"
-        "- Camera choreography: start with `establish_crane`, use `track_follow` during walks/runs, `whip_pan` on `mock`/`reply`, `dolly_zoom` on `wait`, `orbit_reveal` on `pivot`, `wide_pullback` on `end`!\n"
+        "- MAKE PROPS ACT OUT THE STORY: Spawn 1-3 story props and actively animate them with `prop_effect` (`pop_in`/`bob`/`spin`/`shake`/`melt`/`steam`/`smash`) and `prop_color_to` so changes described in narration happen visibly on screen.\n"
+        "- Keep the science/twist STRICTLY consistent with the setup (no bait-and-switch contradictions, no repeated adjectives, keep dialogue punchy).\n"
+        "- Camera choreography: ALWAYS target `cam_target` at whoever is speaking (`lip_sync=true`)! Start with `establish_crane`, use `track_follow` during walks/runs, `whip_pan` on `mock`/`reply`, `dolly_zoom` on `wait`, `orbit_reveal` on `pivot`, `wide_pullback` on `end`!\n"
         "- Add 2-4 crisp `cards` for time/place stamps (e.g. '1912 · HARBOR', '3 HOURS LATER', 'THE SECRET').\n"
     )
 
