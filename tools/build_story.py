@@ -65,7 +65,7 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         local_t = np.linspace(0, 1, ln, dtype=np.float32)
         noise = rng.normal(0, 1, ln).astype(np.float32)
         # Moving lowpass-like sweep via cumulative smooth envelope
-        env = np.sin(np.pi * local_t) ** 1.6
+        env = np.maximum(0.0, np.sin(np.pi * local_t)) ** 1.6
         smooth = np.convolve(noise, np.ones(18, dtype=np.float32) / 18.0, mode="same")
         mix[i0 : i0 + ln] += smooth * env * gain
 
@@ -119,7 +119,7 @@ def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: di
         prev_world = w
 
     fade = np.minimum(1.0, np.minimum(t / 0.4, np.maximum(0.0, (duration - t) / 0.8)))
-    mix = np.tanh(mix * 1.15) * fade * 0.55
+    mix = np.nan_to_num(np.tanh(mix * 1.15) * fade * 0.55, nan=0.0, posinf=0.0, neginf=0.0)
     pcm = np.clip(mix * 32767.0, -32767, 32767).astype(np.int16)
 
     with wave.open(str(out_wav), "wb") as wf:
