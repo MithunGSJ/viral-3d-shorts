@@ -27,130 +27,123 @@ sys.path.insert(0, str(TOOLS_DIR))
 from build_episode import export_episode_assets, run_step  # noqa: E402
 
 
-def generate_story_audio(out_wav: Path, duration: float, story: dict, timing: dict, sr: int = 44100) -> None:
-    """Synthesize a cinematic story music bed + subtle procedural SFX synced to story beats."""
+def generate_story_audio(
+    out_wav: Path,
+    duration: float,
+    story: dict,
+    timing: dict,
+    sr: int = 48000,
+    music_mode: str = "soft",
+) -> None:
+    """Render a warm, clean stereo storytelling bed + soft SFX using upstream physical-modeling DSP.
+
+    Eliminates phase-discontinuous FM chirps, hard chord cuts, and harsh white-noise hiss.
+    """
     import numpy as np
 
-    n = int(duration * sr)
-    t = np.arange(n, dtype=np.float32) / sr
+    audio_lib = str(REPO_ROOT / "upstream-2d" / "templates" / "audio")
+    if audio_lib not in sys.path:
+        sys.path.insert(0, audio_lib)
+    import dsp as D  # noqa: E402
+    import instruments as I  # noqa: E402
+    import sfx_gen as G  # noqa: E402
 
-    # 1. Warm storytelling underscore (Dm -> Bb -> F -> C progression, light ticking pulse)
-    chords = [
-        (146.83, 174.61, 220.00),
-        (116.54, 146.83, 174.61),
-        (174.61, 220.00, 261.63),
-        (130.81, 164.81, 196.00),
-    ]
-    bar = (t // 3.5).astype(int) % len(chords)
-    pad = np.zeros(n, dtype=np.float32)
-    for idx, freqs in enumerate(chords):
-        m = bar == idx
-        if np.any(m):
-            tm = t[m]
-            pad[m] = sum(np.sin(2 * np.pi * f * tm) for f in freqs) / 3.0 * 0.25
+    sr = D.SR  # 48000 Hz
+    n = D.ns(duration)
+    r = D.rng(42)
 
-    beat_ph = (t * 2.15) % 1.0
-    kick = np.sin(2 * np.pi * (55.0 + 38.0 * np.exp(-beat_ph * 22.0)) * t) * np.exp(-beat_ph * 16.0) * 0.28
-    plucked = np.sin(2 * np.pi * (293.66 * np.where((t // 0.465).astype(int) % 2 == 0, 1.0, 1.189)) * t) * np.exp(-((t % 0.465) * 14.0)) * 0.11
-    mix = (pad + kick + plucked) * 0.42
+    music_bus = np.zeros((2, n), dtype=np.float64)
+    sfx_bus = np.zeros((2, n), dtype=np.float64)
 
-    # 2. Procedural SFX helpers
-    rng = np.random.default_rng(7)
+    if music_mode != "none":
+        # Warm nostalgic storytelling progression: Fmaj7 -> Dm7 -> Bbmaj7 -> C6 (4.0s bars, smooth crossfade)
+        prog = [
+            (53, [53, 57, 60, 64]),  # Fmaj7
+            (50, [50, 53, 57, 60]),  # Dm7
+            (46, [46, 50, 53, 57]),  # Bbmaj7
+            (48, [48, 52, 55, 57]),  # C6
+        ]
+        bar_len = 4.0
+        n_bars = int(np.ceil(duration / bar_len))
+        for bi in range(n_bars):
+            t0 = bi * bar_len
+            bass_m, chord_ms = prog[bi % len(prog)]
+            # Soft warm detuned pad overlapping softly into next bar (zero clicks)
+            pad_dur = min(bar_len + 0.15, max(0.5, duration - t0))
+            pad_s = I.pad(
+                [I.m2f(m) for m in chord_ms],
+                pad_dur,
+                vel=0.34,
+                r=D.rng(100 + bi),
+                att=min(0.95, pad_dur * 0.45),
+                rel=1.15,
+                warm=460.0,
+                detune=4.0,
+            )
+            D.place(music_bus, pad_s, t0, gain=0.45)
 
-    def add_whoosh(t0: float, dur_s: float = 0.36, gain: float = 0.44) -> None:
-        i0 = max(0, int(t0 * sr))
-        ln = min(n - i0, int(dur_s * sr))
-        if ln <= 10:
-            return
-        local_t = np.linspace(0, 1, ln, dtype=np.float32)
-        noise = rng.normal(0, 1, ln).astype(np.float32)
-        # Moving lowpass-like sweep via cumulative smooth envelope
-        env = np.maximum(0.0, np.sin(np.pi * local_t)) ** 1.6
-        smooth = np.convolve(noise, np.ones(18, dtype=np.float32) / 18.0, mode="same")
-        mix[i0 : i0 + ln] += smooth * env * gain
+            # Gentle fingerpicked low-passed pizzicato notes (2 notes per second, breathing space)
+            arp_order = [0, 2, 1, 3, 2, 1, 0, 2]
+            for step, ci in enumerate(arp_order):
+                tn = t0 + step * 0.5
+                if tn >= duration - 0.6:
+                    break
+                note_m = bass_m if step == 0 else chord_ms[ci] + 12
+                pl = I.pluck(I.m2f(note_m), vel=0.34 if step == 0 else 0.20, r=D.rng(500 + bi * 10 + step), dur=1.25, bright=0.18)
+                D.place(music_bus, D.pan(pl, -0.22 if step % 2 == 0 else 0.22), tn, gain=0.22)
 
-    def add_pop(t0: float, gain: float = 0.46) -> None:
-        i0 = max(0, int(t0 * sr))
-        ln = min(n - i0, int(0.11 * sr))
-        if ln <= 10:
-            return
-        lt = np.arange(ln, dtype=np.float32) / sr
-        freq = 320.0 + 520.0 * np.exp(-lt * 32.0)
-        wave_s = np.sin(2 * np.pi * np.cumsum(freq) / sr) * np.exp(-lt * 38.0)
-        mix[i0 : i0 + ln] += wave_s * gain
+        # Gentle hall reverb + voice-pocket EQ carve + mellow top-end rolloff
+        hall = D.make_ir(1.35, 19, pre=0.015, hf=1.8)
+        music_bus = music_bus * 0.78 + D.convolve_st(music_bus.mean(0), hall) * 0.34
+        music_bus = D.peq(music_bus, 1450.0, -4.5, q=0.8)
+        music_bus = D.lp(D.hp(music_bus, 55.0, 2), 2800.0, 2)
 
-    def add_ding(t0: float, gain: float = 0.42) -> None:
-        i0 = max(0, int(t0 * sr))
-        ln = min(n - i0, int(0.55 * sr))
-        if ln <= 10:
-            return
-        lt = np.arange(ln, dtype=np.float32) / sr
-        s = (np.sin(2 * np.pi * 880.0 * lt) + 0.45 * np.sin(2 * np.pi * 1318.5 * lt)) * np.exp(-lt * 5.2)
-        mix[i0 : i0 + ln] += s * gain
+        # Normalize music gently to soft bed level (never overwhelms speech)
+        m_rms = float(np.sqrt(np.mean(music_bus * music_bus))) + 1e-8
+        music_bus *= 0.018 / m_rms
 
-    def add_thud(t0: float, gain: float = 0.50) -> None:
-        i0 = max(0, int(t0 * sr))
-        ln = min(n - i0, int(0.28 * sr))
-        if ln <= 10:
-            return
-        lt = np.arange(ln, dtype=np.float32) / sr
-        s = np.sin(2 * np.pi * (48.0 + 62.0 * np.exp(-lt * 18.0)) * lt) * np.exp(-lt * 12.0)
-        mix[i0 : i0 + ln] += s * gain
-
-    def add_sizzle(t0: float, dur_s: float = 1.6, gain: float = 0.16) -> None:
-        i0 = max(0, int(t0 * sr))
-        ln = min(n - i0, int(dur_s * sr))
-        if ln <= 10:
-            return
-        lt = np.linspace(0, 1, ln, dtype=np.float32)
-        env = np.sin(np.pi * np.clip(lt, 0.0, 1.0))
-        noise = rng.normal(0, 1, ln).astype(np.float32)
-        hp = noise - np.convolve(noise, np.ones(6, dtype=np.float32) / 6.0, mode="same")
-        mix[i0 : i0 + ln] += hp * env * gain
-
-    def add_smash(t0: float, gain: float = 0.62) -> None:
-        add_thud(t0, gain=gain)
-        add_sizzle(t0, dur_s=0.45, gain=0.42)
-
+    # Subtle, warm, ear-friendly story SFX synced to real beats (NO white-noise sizzle, NO FM chirps!)
     lines_map = {l["id"]: l for l in (timing.get("lines") or [])}
     prev_world = story.get("world")
-    for s in (story.get("shots") or []):
+    for idx, s in enumerate(story.get("shots") or []):
         ln = lines_map.get(s.get("lineId"))
         t0 = float(s.get("t0", ln["start"] if ln else 0.0))
         w = s.get("world") or prev_world
         cam = s.get("cam") or {}
         preset = cam if isinstance(cam, str) else cam.get("preset", "")
         if w != prev_world or preset == "whip_pan":
-            add_whoosh(max(0.0, t0 - 0.06))
-        if preset == "dolly_zoom":
-            add_thud(t0 + 0.05)
+            wh = G.whoosh(0.52, D.rng(700 + idx), peak=0.14, f_lo=170, f_hi=880, width=0.95, tail=0.20, air=0.015)
+            wh = D.lp(wh, 1500.0, 2)
+            D.place(sfx_bus, D.pan(wh, 0.0), max(0.0, t0 - 0.06), gain=0.06)
         cast_map = s.get("cast") or {}
-        if any(a.get("bubble") in ("!", "?", "*", "i") for a in cast_map.values()):
-            add_pop(t0 + 0.08)
         if any(a.get("glow") for a in cast_map.values()):
-            add_ding(t0 + 0.08)
-        if any(a.get("hop") for a in cast_map.values()):
-            add_thud(t0 + 0.26, gain=0.28)
-        for pa in (s.get("propAnims") or {}).values():
-            eff = pa.get("effect", "")
-            if eff == "pop_in" or pa.get("colorTo"):
-                add_pop(t0 + 0.14)
-            if pa.get("steam") or eff == "steam":
-                add_sizzle(t0 + 0.2, dur_s=2.0)
-            if pa.get("burst") or eff == "smash":
-                add_smash(t0 + 0.35)
+            for k, m in enumerate([65, 69, 72]):  # warm Fmaj shimmer on "You see," reveal
+                vb = I.vibes(I.m2f(m), vel=0.35, r=D.rng(820 + idx * 5 + k), dur=1.6, trem_depth=0.18)
+                D.place(sfx_bus, D.pan(D.lp(vb, 3200.0, 1), (k - 1) * 0.25), t0 + 0.06 + k * 0.06, gain=0.14)
+        if any(a.get("bubble") in ("!", "?", "*", "i") for a in cast_map.values()):
+            vb = I.vibes(I.m2f(77), vel=0.28, r=D.rng(900 + idx), dur=0.45, damp=0.18, trem_depth=0.0)
+            D.place(sfx_bus, D.pan(D.lp(vb, 2400.0, 1), 0.15), t0 + 0.08, gain=0.09)
+        for p_idx, pa in enumerate((s.get("propAnims") or {}).values()):
+            if pa.get("burst") or pa.get("effect") == "smash":
+                th = I.timpani(I.m2f(41), vel=0.55, r=D.rng(950 + idx + p_idx), dur=0.95)
+                D.place(sfx_bus, D.pan(D.lp(th, 550.0, 2), 0.0), t0 + 0.34, gain=0.18)
+                crack = D.lp(D.colored(D.ns(0.22), D.rng(980 + idx), 1.2), 1400.0, 2) * np.exp(-D.tt(0.22) / 0.055)
+                D.place(sfx_bus, D.pan(crack, 0.05), t0 + 0.34, gain=0.05)
         prev_world = w
 
-    fade = np.minimum(1.0, np.minimum(t / 0.4, np.maximum(0.0, (duration - t) / 0.8)))
+    mix = music_bus + sfx_bus
+    # Smooth master fade-in / fade-out
+    t_arr = np.arange(n, dtype=np.float64) / sr
+    fade = np.minimum(1.0, np.minimum(t_arr / 0.75, np.maximum(0.0, (duration - t_arr) / 1.1)))
+    mix *= fade[None, :]
     mix = np.nan_to_num(mix, nan=0.0, posinf=0.0, neginf=0.0)
-    rms = float(np.sqrt(np.mean(mix * mix))) + 1e-6
-    if rms < 0.055:
-        mix = mix * min(3.0, 0.055 / rms)
-    mix = np.nan_to_num(np.tanh(mix * 1.1) * fade * 0.82, nan=0.0, posinf=0.0, neginf=0.0)
-    pcm = np.clip(mix * 32767.0, -32767, 32767).astype(np.int16)
+    peak = float(np.max(np.abs(mix))) + 1e-8
+    if peak > 0.38:
+        mix *= 0.38 / peak
+    pcm = np.clip(mix.T * 32767.0, -32767, 32767).astype(np.int16)
 
     with wave.open(str(out_wav), "wb") as wf:
-        wf.setnchannels(1)
+        wf.setnchannels(2)
         wf.setsampwidth(2)
         wf.setframerate(sr)
         wf.writeframes(pcm.tobytes())
@@ -167,6 +160,7 @@ def main() -> None:
     ap.add_argument("--height", type=int, default=1920)
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--stills", nargs="*", type=float, default=None)
+    ap.add_argument("--music", default="soft", choices=["soft", "none"], help="Background music mode (soft warm bed or none)")
     ap.add_argument("--drive-dir", default="")
     ap.add_argument("--export-only", action="store_true")
     args = ap.parse_args()
@@ -257,7 +251,7 @@ def main() -> None:
 
     # 4. Story underscore + procedural SFX + voice + captions + loudness norm
     music_wav = ep_dir / "out" / "story_bed.wav"
-    generate_story_audio(music_wav, dur + 0.5, story, timing)
+    generate_story_audio(music_wav, dur + 0.5, story, timing, music_mode=args.music)
     run_step(
         [
             "ffmpeg", "-v", "error", "-y",
@@ -268,8 +262,8 @@ def main() -> None:
             "-filter_complex",
             "[0:v][1:v]overlay=0:0:shortest=1[v];"
             "[2:a]asplit=2[vsc][vmix];"
-            "[3:a][vsc]sidechaincompress=threshold=0.04:ratio=2.6:attack=20:release=260[bg];"
-            "[vmix][bg]amix=inputs=2:duration=first:weights=1 0.58,loudnorm=I=-14:TP=-1.5:LRA=9[a]",
+            "[3:a][vsc]sidechaincompress=threshold=0.03:ratio=1.8:attack=40:release=400[bg];"
+            "[vmix][bg]amix=inputs=2:duration=first:weights=1 0.85,loudnorm=I=-14:TP=-1.5:LRA=9[a]",
             "-map", "[v]", "-map", "[a]",
             "-c:v", "libx264", "-crf", "19", "-preset", "veryfast", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest",
