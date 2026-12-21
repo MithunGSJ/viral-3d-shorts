@@ -137,7 +137,7 @@ const camoTex = (base, cols, kind) => { const c = document.createElement('canvas
     if (kind === 'lizard') { g.fillRect(x, y, 30 + R() * 60, 5 + R() * 5); } else { g.beginPath(); g.ellipse(x, y, 14 + R() * 30, 8 + R() * 18, R() * 3, 0, 7); g.fill(); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const ARMY = [
-  { name: 'Bộ đội Việt Nam (mũ cối)', headCol: '#f6f2ea', short: 'Bộ đội VN', clip: 'idle', at: 1.2, head: 'ball', jacket: '#6f7c48', jacket2: '#59653a', style: 'tunic', hat: 'pith', hatCol: '#6f7c48', boot: 'sandal', shoe: '#1c1a17', sole: '#1c1a17', belt: '#3d3322', pack: '#6a7448', rifle: 'ak',
+  { name: 'Bộ đội Việt Nam (mũ cối)', headCol: '#f6f2ea', short: 'Bộ đội VN', clip: 'idle', at: 1.2, head: 'ball', jacket: '#6f7c48', jacket2: '#59653a', style: 'tunic', hat: 'pith', hatBadge: true, hatCol: '#6f7c48', boot: 'sandal', shoe: '#1c1a17', sole: '#1c1a17', belt: '#3d3322', pack: '#6a7448', rifle: 'ak',
     face: g => { eyes(g, { px: 0.1, py: 0.1 }); smile(g, 40); } },
   { name: 'Giải phóng quân (mũ tai bèo)', headCol: '#f6f2ea', short: 'Giải phóng quân', clip: 'idle', at: 2.4, head: 'ball', jacket: '#4f5d3a', jacket2: '#3f4a2e', style: 'tunic', hat: 'boonie', hatCol: '#5b6a40', scarf: true, boot: 'sandal', shoe: '#1c1a17', sole: '#1c1a17', belt: '#2e2a20', rifle: 'ak',
     face: g => { eyes(g, { px: -0.2, py: 0 }); smirk(g, 195); } },
@@ -161,7 +161,7 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
   root.traverse(c => { if (c.isMesh || c.isSkinnedMesh) c.visible = false; });
   root.updateMatrixWorld(true);
   const B = n => bone(root, n), P = n => wp(B(n));
-  const RK = !!o.rick; const dyn = []; const BWK = RK ? (o.bodyW || 1) : 1, LK = RK ? (o.limbK || 1) : 1;   // limbK: thinner stick arms/legs like RicksClips (owner 2026-11-10)   // o.bodyW: slimmer bean body (owner 2026-11-10 "cho thân ôm lại")
+  const RK = !!o.rick; const dyn = []; const hands = {}; const BWK = RK ? (o.bodyW || 1) : 1, LK = RK ? (o.limbK || 1) : 1;   // limbK: thinner stick arms/legs like RicksClips (owner 2026-11-10)   // o.bodyW: slimmer bean body (owner 2026-11-10 "cho thân ôm lại")
   const black = RK ? toon('#111014', { rim: 0, kick: 0, flat2: true }) : toon('#0c0b0e', { rim: 0.8, kick: 0.45 }), jm = RK ? (o.flatCloth ? (o.pattern ? toon('#ffffff', { rim: 0.25, kick: 0, flat2: true, map: patTex(o.pattern[0], o.jacket, o.pattern[1]) }) : toon(o.jacket, { rim: 0.25, kick: 0, flat2: true })) : cloth(o.jacket, { map: o.knit ? ribTex : undefined })) : toon(o.jacket, { flat: true, rim: 0.5, map: o.camo ? camoTex(...o.camo) : null }), jd = RK ? (o.flatCloth ? toon(o.jacket2, { rim: 0.2, kick: 0, flat2: true }) : cloth(o.jacket2)) : toon(o.jacket2, { flat: true, rim: 0.4 });
   // limbs: sleeves (jacket colour) on the arms, thin black sticks for legs and neck; RK: o.armCol / o.legCol / o.shoeCol colour them (owner 2026-11-10, "Nghe tàu tới" look)
   const limbM = (c) => (RK && c ? toon(c, { rim: 0, kick: 0, flat2: true }) : black), armM = limbM(o.armCol), legM = limbM(o.legCol), shoeM = limbM(o.shoeCol);
@@ -174,7 +174,7 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
     const palm = mesh(new THREE.SphereGeometry(RK ? 0.048 * (0.5 + 0.5 * LK) * (o.mitten ? 1.15 : 1) : 0.032, 16, 12), handM); palm.scale.set(1.1, 0.9, 0.85); hand.add(palm);
     const th = mesh(new THREE.SphereGeometry(o.mitten ? 0.017 : 0.013, 10, 8), handM); th.position.set(0, o.mitten ? 0.01 : 0.006, o.mitten ? 0.03 : 0.024); hand.add(th);
     if (RK && o.mitten && o.inkPx) for (const m of [palm, th]) m.add(new THREE.Mesh(m.geometry, inkPx(o.inkPx * 0.8)));   // white mitten + outline (RicksClips hands)
-    hand.position.copy(P(sd + 'Hand').lerp(P(sd + 'HandMiddle1'), 0.6)); B(sd + 'Hand').attach(hand);
+    hand.position.copy(P(sd + 'Hand').lerp(P(sd + 'HandMiddle1'), 0.6)); B(sd + 'Hand').attach(hand); hands[sd] = hand;
     if (RK) dyn.push({ side: sd, kind: 'fore', r: 0.025 * LK, from: B(sd + 'ForeArm'), to: hand });   // forearm drawn elbow → palm every frame, so the hand never floats off
     if (RK) dyn.push({ side: sd, kind: 'leg', r: 0.032 * LK, to: B(sd + 'Leg') }); else { B(sd + 'UpLeg').attach(seg(P(sd + 'UpLeg'), P(sd + 'Leg'), 0.014, black)); B(sd + 'Leg').attach(seg(P(sd + 'Leg'), P(sd + 'Foot'), 0.013, black)); } if (RK) { const kn = mesh(new THREE.SphereGeometry(0.031 * LK, 10, 8), legM); kn.position.copy(P(sd + 'Leg')); B(sd + 'Leg').attach(kn); }
     { const j = mesh(new THREE.SphereGeometry(0.014, 8, 6), black); j.position.copy(P(sd + 'Leg')); B(sd + 'Leg').attach(j); }
@@ -306,8 +306,10 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
       const cone = mesh(new THREE.ConeGeometry(r * (RK ? 1.4 : 1.75), r * (RK ? 0.6 : 0.8), 40, 1, true), RK ? cloth('#ffffff', { map: straw, side: THREE.DoubleSide, ao: 0.8 }) : toon('#e3cf98', { rim: 0.6, side: THREE.DoubleSide }), { ink: RK ? 0.02 : 0.004 }); cone.position.y = r * (RK ? 1.0 : 0.78); if (RK) cone.scale.y = 1.15; head.add(cone); }   // RK: sits higher so the head never pokes through the straw (owner 2026-11-10)
     if (o.hat === 'pith') { const dome = mesh(new THREE.SphereGeometry(r * 1.1, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hm2, { ink: 0.005 }); dome.scale.y = 0.9; dome.position.y = r * 0.2; head.add(dome);
       const brim = mesh(new THREE.CylinderGeometry(r * 1.5, r * 1.56, 0.014, 32), hm2, { ink: 0.004 }); brim.scale.z = 1.12; brim.position.set(0, r * 0.2, 0.01); brim.rotation.x = 0.06; head.add(brim);
-      const bd = mesh(new THREE.CylinderGeometry(r * 0.2, r * 0.2, 0.006, 20), toon('#c8242b', { rim: 0 }), { cast: false }); bd.rotation.x = Math.PI / 2 - 0.45; bd.position.set(0, r * 0.62, r * 0.98); head.add(bd);
-      const st = mesh(new THREE.CylinderGeometry(r * 0.09, r * 0.09, 0.008, 5), toon('#f2c53a', { rim: 0 }), { cast: false }); st.rotation.x = Math.PI / 2 - 0.45; st.position.set(0, r * 0.625, r * 1.0); head.add(st); }
+      if (o.hatBadge === true && !o.noHatBadge) {
+        const bd = mesh(new THREE.CylinderGeometry(r * 0.2, r * 0.2, 0.006, 20), toon('#c8242b', { rim: 0 }), { cast: false }); bd.rotation.x = Math.PI / 2 - 0.45; bd.position.set(0, r * 0.62, r * 0.98); head.add(bd);
+        const st = mesh(new THREE.CylinderGeometry(r * 0.09, r * 0.09, 0.008, 5), toon('#f2c53a', { rim: 0 }), { cast: false }); st.rotation.x = Math.PI / 2 - 0.45; st.position.set(0, r * 0.625, r * 1.0); head.add(st);
+      } }
     if (o.hat === 'boonie') { const crown = mesh(new THREE.CylinderGeometry(r * 0.92, r * 1.06, r * 0.6, 20), hm2, { ink: 0.005 }); crown.position.y = r * 0.6; head.add(crown);
       const brim = mesh(new THREE.LatheGeometry([[r * 1.0, 0], [r * 1.3, -0.012], [r * 1.62, -0.05]].map(([a, b]) => new THREE.Vector2(a, b)), 28), toon(o.hatCol, { rim: 0.6, side: THREE.DoubleSide }), { ink: 0.004 }); brim.position.y = r * 0.34; brim.rotation.z = 0.05; head.add(brim);
       const band = mesh(new THREE.CylinderGeometry(r * 1.065, r * 1.065, r * 0.12, 20, 1, true), toon('#3f4a2c', { rim: 0.3, side: THREE.DoubleSide })); band.position.y = r * 0.38; head.add(band); }
@@ -323,7 +325,7 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
   B('Head').attach(head);
   const mixer = new THREE.AnimationMixer(root); const actions = Object.fromEntries(Object.keys(CLIPS).map(k => [k, mixer.clipAction(CLIPS[k])]));
   if (o.clip) { actions[o.clip].play(); mixer.setTime(o.at || 0); }
-  return { dyn, root, head, hm, faceMesh, mixer, actions, bone: n => bone(root, n), opts: o };
+  return { dyn, root, head, hm, faceMesh, hands, mixer, actions, bone: n => bone(root, n), opts: o };
 }
 
 // ---------- procedural work poses on top of the clips (for scenes Xbot has no clip for) ----------
@@ -384,14 +386,75 @@ function pose(c, name, t, o = {}) {
 function reset(c, clip = 'idle', at = 0.4) { clipAt(c, clip, at); }
 // updateLimbs(c): RicksClips mode — upper arms / thighs drawn from a point ON the torso to the elbow / knee (call after posing)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
-const _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _n2 = new THREE.Vector3(), _nc = new THREE.Vector3();
+const _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _n2 = new THREE.Vector3(), _nc = new THREE.Vector3(), _ctrl = new THREE.Vector3();
+const _np = new THREE.Vector3(), _nt = new THREE.Vector3(), _npt = new THREE.Vector3(), _nn = new THREE.Vector3(), _nb = new THREE.Vector3(), _nax = new THREE.Vector3();
+const N_TSEG = 14, N_RSEG = 8, N_RING = N_RSEG + 1, N_VERTS = (N_TSEG + 1) * N_RING;
+const N_COS = Array.from({ length: N_RING }, (_, j) => Math.cos((j / N_RSEG) * Math.PI * 2));
+const N_SIN = Array.from({ length: N_RING }, (_, j) => Math.sin((j / N_RSEG) * Math.PI * 2));
+const N_IDX = (() => {
+  const idx = [];
+  for (let i = 1; i <= N_TSEG; i++) for (let j = 1; j <= N_RSEG; j++) {
+    const a = N_RING * (i - 1) + (j - 1), b = N_RING * i + (j - 1), c = N_RING * i + j, d = N_RING * (i - 1) + j;
+    idx.push(a, d, b, d, c, b);
+  }
+  return idx;
+})();
+function makeNoodleGeo() {
+  const g = new THREE.BufferGeometry();
+  const pos = new Float32Array(N_VERTS * 3), norm = new Float32Array(N_VERTS * 3), uv = new Float32Array(N_VERTS * 2);
+  let k = 0;
+  for (let i = 0; i <= N_TSEG; i++) for (let j = 0; j <= N_RSEG; j++) { uv[k++] = i / N_TSEG; uv[k++] = j / N_RSEG; }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('normal', new THREE.BufferAttribute(norm, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(N_IDX);
+  return g;
+}
+function fillNoodleGeo(g, p0, ctrl, p2, rad) {
+  const posAttr = g.attributes.position, normAttr = g.attributes.normal;
+  const pa = posAttr.array, na = normAttr.array;
+  for (let i = 0; i <= N_TSEG; i++) {
+    const u = i / N_TSEG, mu = 1 - u;
+    const w0 = mu * mu, w1 = 2 * mu * u, w2 = u * u;
+    _np.set(p0.x * w0 + ctrl.x * w1 + p2.x * w2, p0.y * w0 + ctrl.y * w1 + p2.y * w2, p0.z * w0 + ctrl.z * w1 + p2.z * w2);
+    _nt.set(2 * mu * (ctrl.x - p0.x) + 2 * u * (p2.x - ctrl.x), 2 * mu * (ctrl.y - p0.y) + 2 * u * (p2.y - ctrl.y), 2 * mu * (ctrl.z - p0.z) + 2 * u * (p2.z - ctrl.z));
+    if (_nt.lengthSq() > 1e-10) _nt.normalize();
+    else if (i > 0) _nt.copy(_npt);
+    else _nt.set(0, 1, 0);
+    if (i === 0) {
+      if (Math.abs(_nt.x) < 0.9) _nn.set(1, 0, 0); else _nn.set(0, 0, 1);
+      _nn.crossVectors(_nn, _nt).normalize();
+      _nb.crossVectors(_nt, _nn).normalize();
+    } else {
+      _nax.crossVectors(_npt, _nt);
+      if (_nax.lengthSq() > 1e-10) {
+        const ang = Math.acos(Math.max(-1, Math.min(1, _npt.dot(_nt))));
+        _nax.normalize();
+        _nn.applyAxisAngle(_nax, ang);
+      }
+      _nn.addScaledVector(_nt, -_nn.dot(_nt));
+      if (_nn.lengthSq() > 1e-10) _nn.normalize();
+      _nb.crossVectors(_nt, _nn).normalize();
+    }
+    _npt.copy(_nt);
+    const row = i * N_RING;
+    for (let j = 0; j < N_RING; j++) {
+      const cx = N_COS[j], sy = N_SIN[j];
+      const nx = cx * _nn.x + sy * _nb.x, ny = cx * _nn.y + sy * _nb.y, nz = cx * _nn.z + sy * _nb.z;
+      const o = (row + j) * 3;
+      na[o] = nx; na[o + 1] = ny; na[o + 2] = nz;
+      pa[o] = _np.x + rad * nx; pa[o + 1] = _np.y + rad * ny; pa[o + 2] = _np.z + rad * nz;
+    }
+  }
+  posAttr.needsUpdate = true;
+  normAttr.needsUpdate = true;
+}
 function noodle(c, sc) { if (!c._nd) { c._nd = {}; for (const sd of ['Left', 'Right']) for (const k of ['arm', 'leg']) { const a = c.dyn.find(d => d.side === sd && d.kind === k), b = c.dyn.find(d => d.side === sd && d.kind === (k === 'arm' ? 'fore' : 'shin'));
-      if (!a || !b) continue; const m = new THREE.Mesh(new THREE.BufferGeometry(), a.mesh.material); m.castShadow = true; scene.add(m); const ink2 = c.opts.inkPx ? new THREE.Mesh(m.geometry, inkPx(c.opts.inkPx * 0.7)) : null; if (ink2) m.add(ink2); c._nd[sd + k] = { a, b, m, ink2, r: a.r }; } }
+      if (!a || !b) continue; const g = makeNoodleGeo(); const m = new THREE.Mesh(g, a.mesh.material); m.castShadow = true; m.frustumCulled = false; scene.add(m); const ink2 = c.opts.inkPx ? new THREE.Mesh(g, inkPx(c.opts.inkPx * 0.7)) : null; if (ink2) { ink2.frustumCulled = false; m.add(ink2); } c._nd[sd + k] = { a, b, m, g, ink2, r: a.r }; } }
   for (const key in c._nd) { const N = c._nd[key]; N.a.mesh.visible = N.b.mesh.visible = false; N.m.visible = c.root.visible; if (!c.root.visible) continue;
     N.a.from.getWorldPosition(_n0); N.a.to.getWorldPosition(_n1); N.b.to.getWorldPosition(_n2);
-    _nc.copy(_n0).add(_n2).multiplyScalar(0.5); const ctrl = _n1.clone().add(_n1.clone().sub(_nc).multiplyScalar(0.55));   // bow out past the joint: a soft noodle bend, never a sharp elbow/knee
-    const curve = new THREE.QuadraticBezierCurve3(_n0.clone(), ctrl, _n2.clone()); const g = new THREE.TubeGeometry(curve, 14, N.r * sc, 7, false);
-    N.m.geometry.dispose(); N.m.geometry = g; if (N.ink2) N.ink2.geometry = g; } }
+    _nc.copy(_n0).add(_n2).multiplyScalar(0.5); _ctrl.copy(_n1).addScaledVector(_nc.sub(_n1), -0.55);   // bow out past the joint: a soft noodle bend, never a sharp elbow/knee
+    fillNoodleGeo(N.g, _n0, _ctrl, _n2, N.r * sc); } }
 function updateLimbs(c) { if (!c.dyn) return; c.root.updateMatrixWorld(true); const sc = c.root.scale.x; if (c.opts.noodle) { for (const d of c.dyn) { d.from.getWorldPosition(_a); d.to.getWorldPosition(_b); d.mesh.position.copy(_a); } noodle(c, sc); return; }
   for (const d of c.dyn) { d.mesh.visible = c.root.visible; if (!c.root.visible) continue; d.from.getWorldPosition(_a); d.to.getWorldPosition(_b);
     const L = _a.distanceTo(_b); d.mesh.position.copy(_a); d.mesh.quaternion.setFromUnitVectors(_y, _b.sub(_a).normalize()); d.mesh.scale.set(sc, Math.max(L, 1e-3), sc);

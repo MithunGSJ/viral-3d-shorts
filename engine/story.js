@@ -1,22 +1,38 @@
-// story.js — RicksClips3000-style cinematic 3D story engine.
-// Reads /episodes/<ep>/story.json + optional /episodes/<ep>/timing.json.
-// Supports multi-world transitions, dynamic day/sunset/night lighting, continuous distance-synced
-// locomotion (walk/run/sneak), smooth pose blending, blinking, head tracking, animated props, and FX.
+// story.js — RicksClips3000-style cinematic 3D story engine (Director v2).
+// Reads /episodes/<ep>/story.json + optional /episodes/<ep>/timing.json + optional /episodes/<ep>/cards.json.
+// Supports v1 (1 shot/line) and v2 (beats[] sub-shots, word-synced triggers, diagram cutaways,
+// chunky mitten-held props, contact AO, feathered puddles, ice_block coat/core FX, lingering smash debris,
+// active-target framing, gated DOF, RoomEnvironment IBL, acting polish, and ?cap=1 baked 2D canvas captions).
 import * as THREE from 'three';
 import { makeStickRig } from './stickrig.js';
 import { makePost } from './post.js';
-import { MOODS, WORLD_BUILDERS, createSkyRig, buildStoryProp } from './story_worlds.js';
+import {
+  MOODS,
+  WORLD_BUILDERS,
+  createSkyRig,
+  buildStoryProp,
+  makeContactAO,
+  makeFeatheredPuddle,
+  makeDiagramBoard,
+} from './story_worlds.js';
 
 const Q = new URLSearchParams(location.search);
 const WW = +(Q.get('w') || 1080);
 const HH = +(Q.get('h') || 1920);
 const EP = Q.get('ep') || 'demo-ricks-lighthouse-bet';
+const CAP_ON = Q.get('cap') === '1';
+const CAP_Y = Math.min(0.84, Math.max(0.45, parseFloat(Q.get('capY') || '0.68') || 0.68));
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
 const eio = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 const eout = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const overshoot = x => {
+  x = clamp(x);
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
 const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpAng = (a, b, k) => a + wrapAng(b - a) * k;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -30,13 +46,27 @@ const getJSON = async u => {
   }
 };
 
+const normWord = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 const STORY = await getJSON(`/episodes/${EP}/story.json`);
 if (!STORY) throw new Error(`Missing /episodes/${EP}/story.json`);
 const TIMING = await getJSON(`/episodes/${EP}/timing.json`);
+const CARDS_RAW = (await getJSON(`/episodes/${EP}/cards.json`)) || [];
+
+if (document.fonts && document.fonts.ready) {
+  await Promise.race([
+    document.fonts.ready.catch(() => {}),
+    new Promise(r => setTimeout(r, 2500)),
+  ]);
+}
 
 const LINES_MAP = new Map();
+const LINE_SPEAKER = new Map();
 if (TIMING && Array.isArray(TIMING.lines)) {
-  for (const l of TIMING.lines) LINES_MAP.set(l.id, l);
+  for (const l of TIMING.lines) {
+    LINES_MAP.set(l.id, l);
+    if (l.speaker) LINE_SPEAKER.set(l.id, String(l.speaker).toLowerCase());
+  }
 }
 
 const isTalking = (lineId, t) => {
@@ -49,10 +79,32 @@ const isTalking = (lineId, t) => {
   });
 };
 
-// ---------- renderer, scene, lights, sky, post ----------
+const findWordTime = (lineId, targetWord) => {
+  if (!lineId || !targetWord) return null;
+  const line = LINES_MAP.get(lineId);
+  if (!line || !Array.isArray(line.words)) return null;
+  const needle = normWord(targetWord);
+  if (!needle) return null;
+  for (const w of line.words) {
+    const nw = normWord(w.w);
+    if (nw === needle) return Number(w.t);
+  }
+  for (const w of line.words) {
+    const nw = normWord(w.w);
+    if (nw && (nw.includes(needle) || needle.includes(nw))) return Number(w.t);
+  }
+  return null;
+};
+
+// ---------- renderer, scene, lights, IBL, sky, post ----------
 const canvas = document.createElement('canvas');
-canvas.width = WW; canvas.height = HH;
+canvas.width = WW;
+canvas.height = HH;
 document.body.appendChild(canvas);
+
+const outCanvas = CAP_ON ? document.createElement('canvas') : null;
+if (outCanvas) { outCanvas.width = WW; outCanvas.height = HH; }
+const outCtx = outCanvas ? outCanvas.getContext('2d') : null;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
 renderer.setSize(WW, HH, false);
@@ -62,7 +114,21 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cfe6fa', 90, 520);
-const camera = new THREE.PerspectiveCamera(44, WW / HH, 0.05, 1600);
+const camera = new THREE.PerspectiveCamera(42, WW / HH, 0.05, 1600);
+
+// Subtle RoomEnvironment IBL so PBR worlds/props/ice catch realistic reflections without washing out night
+let hasIBL = false;
+try {
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  if ('environmentIntensity' in scene) scene.environmentIntensity = 0.42;
+  pmrem.dispose();
+  hasIBL = true;
+} catch {
+  hasIBL = false;
+}
 
 const hemi = new THREE.HemisphereLight('#d7ebff', '#8b9e6c', 1.15);
 scene.add(hemi);
@@ -78,10 +144,10 @@ const SKY = createSkyRig(scene);
 const SR = await makeStickRig(scene, './assets/rigs/Xbot.glb');
 SR.setInkRes(WW, HH);
 
-const post = makePost({ renderer, scene, camera, W: WW, H: HH });
+const post = makePost({ renderer, scene, camera, W: WW, H: HH, dofScale: 0.5 });
 const U = post.grade.uniforms;
-post.bloomPass.threshold = 0.92;
-post.bloomPass.strength = 0.34;
+post.bloomPass.threshold = 0.94;
+post.bloomPass.strength = 0.28;
 
 // ---------- build only referenced worlds ----------
 const WORLDS = new Map();
@@ -96,6 +162,26 @@ for (const wn of neededWorlds) {
   scene.add(built.group);
   WORLDS.set(wn, built);
 }
+
+// ---------- diagram cutaway board (shared, lazily redrawn) ----------
+const DIAG = makeDiagramBoard({
+  title: '',
+  subtitle: '',
+  style: 'cross_section',
+  labels: [],
+  accent: '#38bdf8',
+});
+DIAG.visible = false;
+scene.add(DIAG);
+DIAG.updateMatrixWorld(true);
+const _diagBox = new THREE.Box3().setFromObject(DIAG);
+const _diagSize = _diagBox.getSize(V(0, 0, 0));
+const _diagCenter = _diagBox.getCenter(V(0, 0, 0));
+const DIAG_W = Math.max(1.2, _diagSize.x || 2.1);
+const DIAG_H = Math.max(1.5, _diagSize.y || 2.6);
+const DIAG_BASE_OFFSET_Y = isFinite(_diagBox.min.y) ? -_diagBox.min.y : 0;
+const DIAG_LOCAL_CENTER_Y = (_diagCenter.y || DIAG_H * 0.5) + DIAG_BASE_OFFSET_Y;
+let lastDiagSig = '';
 
 // ---------- face decals (with natural blinks + expressive moods) ----------
 const IK = '#17141a', WH = '#fbf7ef', PU = '#17141a';
@@ -167,6 +253,8 @@ const FACES = {
   grin:     g => { dots(g); brows(g, -0.2, -125); mSmile(g, 85, 190, 0.6); },
   blink:    g => { blinkEyes(g); mFlat(g, 34); },
   blinkm:   g => { blinkEyes(g); mFrownS(g); },
+  blinks:   g => { blinkEyes(g); brows(g, 0.42, -88); mFlat(g, 46); },
+  blinkw:   g => { blinkEyes(g); brows(g, -0.45, -142, 32); mO(g, 20, 232); },
 };
 const bigFace = fn => g => { g.translate(0, -24); g.scale(1.42, 1.22); fn(g); };
 const FT = {}, FTC = {};
@@ -175,63 +263,197 @@ for (const k in FACES) {
   FTC[k] = SR.faceTex(bigFace(g => { FACES[k](g); moust(g); }), false, true);
 }
 const TALK_PAIR = { calm: 'talk', serious: 'serioust', smug: 'smugt', pale: 'palet', listen: 'talk', flat: 'talk', squint: 'serioust', grin: 'laugh' };
+const BLINK_PAIR = {
+  calm: 'blinkm',
+  listen: 'blinkm',
+  flat: 'blink',
+  serious: 'blinks',
+  smug: 'blinkm',
+  grin: 'blinkm',
+  wide: 'blinkw',
+  pale: 'blinkw',
+};
 const setFace = (c, mood) => {
   const T = c.opts.moust ? FTC : FT;
   c.faceMesh.material.map = T[mood] || T.calm;
 };
 
-// ---------- cast & props ----------
+// ---------- cast, hand-held props & contact AO ----------
 const BASE_CHAR = {
   headCol: '#ffffff', headR: 0.3, bodyW: 0.82, headInk: 0.004, headInkClean: true,
   capBack: true, inkPx: 4.5, headLift: 0.78, headFwd: 0.55, flatHead: true,
   bodyInk: 0.02, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball',
   face: () => {}, rick: true, shoe: '#111', sole: '#111', armCol: '#3a2418',
   legCol: '#2b2230', shoeCol: '#3a2b26', flatCloth: true, noodle: true, mitten: true,
+  noHatBadge: true,
 };
+
+const HOLD_PROP_TARGETS = {
+  paintbrush: 0.48,
+  hammer: 0.52,
+  lantern: 0.42,
+  teapot: 0.38,
+  cup: 0.24,
+  wallet: 0.26,
+  book: 0.34,
+  briefcase: 0.44,
+  paint_bucket: 0.36,
+  flask: 0.30,
+  wood_plank: 0.68,
+};
+
+function attachHoldProp(actor, kind) {
+  if (!kind || kind === 'none') return null;
+  if (!actor.hands || !actor.hands.Right) return null;
+  if (actor.holdPropCache.has(kind)) return actor.holdPropCache.get(kind);
+
+  const holder = new THREE.Group();
+  const obj = buildStoryProp(kind, SR.toon, actor.opts.holdPropColor || '#d98a38');
+  obj.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(obj);
+  const sz = bb.getSize(V(0, 0, 0));
+  const maxDim = Math.max(0.05, sz.x, sz.y, sz.z);
+  const targetDim = HOLD_PROP_TARGETS[kind] || 0.38;
+  const handWS = actor.hands.Right.getWorldScale(V(1, 1, 1)).x || 1;
+  const k = (targetDim / maxDim) / handWS;
+  obj.scale.setScalar(k);
+  const midX = (bb.min.x + bb.max.x) * 0.5;
+  const midZ = (bb.min.z + bb.max.z) * 0.5;
+  obj.position.set(-midX * k, -bb.min.y * k - (kind === 'paintbrush' || kind === 'hammer' ? 0.04 / handWS : 0.14 / handWS), -midZ * k + 0.04 / handWS);
+  if (kind === 'paintbrush' || kind === 'hammer') {
+    holder.rotation.set(0.55, 0.2, -0.15);
+  } else if (kind === 'lantern' || kind === 'paint_bucket') {
+    holder.rotation.set(0.15, 0, 0);
+    obj.position.y -= 0.18 / handWS;
+  } else if (kind === 'wallet' || kind === 'cup' || kind === 'teapot') {
+    holder.rotation.set(0.1, 0.3, 0);
+  }
+  holder.add(obj);
+  holder.visible = false;
+  actor.hands.Right.add(holder);
+  actor.holdPropCache.set(kind, holder);
+  return holder;
+}
 
 const ACTORS = new Map();
 const ACTOR_LIST = [];
-const DEFAULT_SLOTS = [-1.6, 1.6, -3.2, 3.2];
+const DEFAULT_SLOTS = [-1.5, 1.5, -3.0, 3.0];
+const BASE_ACTOR_SCALE = 0.84;
+
 (STORY.cast || []).forEach((spec, idx) => {
-  const c = SR.build({ ...BASE_CHAR, ...spec });
-  c.root.scale.setScalar(0.84);
+  const c = SR.build({ ...BASE_CHAR, ...spec, noHatBadge: true });
+  c.root.scale.setScalar(BASE_ACTOR_SCALE);
   c.root.rotation.order = 'YXZ';
   c.phase = idx * 0.61;
   c.id = spec.id;
   c.baseX = spec.x ?? DEFAULT_SLOTS[idx % DEFAULT_SLOTS.length];
   c.baseZ = spec.z ?? 0.0;
   c.baseRy = spec.ry ?? 0;
+  c.baseHoldProp = (spec.holdProp && spec.holdProp !== 'none') ? spec.holdProp : '';
+  c.holdPropCache = new Map();
   c.lastPoseName = 'idle';
   c.lastPos = V(c.baseX, 0, c.baseZ);
   c.lastRy = c.baseRy;
+  const ao = makeContactAO(0.58, 0.42);
+  ao.position.set(c.baseX, 0.012, c.baseZ);
+  scene.add(ao);
+  c.contactAO = ao;
+  c.root.updateMatrixWorld(true);
+  if (c.baseHoldProp) attachHoldProp(c, c.baseHoldProp);
   setFace(c, 'calm');
   ACTORS.set(spec.id, c);
   ACTOR_LIST.push(c);
 });
 
+// Pre-build any additional holdProps referenced in shots/beats
+for (const s of (STORY.shots || [])) {
+  const scanCast = (cm) => {
+    if (!cm) return;
+    for (const [aid, st] of Object.entries(cm)) {
+      if (st && st.holdProp && st.holdProp !== 'none' && ACTORS.has(aid)) {
+        attachHoldProp(ACTORS.get(aid), st.holdProp);
+      }
+    }
+  };
+  scanCast(s.cast);
+  if (Array.isArray(s.beats)) for (const b of s.beats) scanCast(b.cast);
+}
+
+// ---------- props, contact AO, feathered puddles, ice_block coat/core ----------
+const HEAVY_PROPS = new Set([
+  'crate', 'ice_block', 'barrel', 'anvil', 'coal_pile', 'scales',
+  'chest', 'rock_boulder', 'pedestal', 'gold_pile', 'coin_stack', 'robe_figure', 'chart_board',
+]);
+
+function collectColorMats(target) {
+  const out = [];
+  if (!target) return out;
+  const items = Array.isArray(target) ? target : [target];
+  for (const it of items) {
+    if (!it) continue;
+    if (it.color && it.isMaterial) out.push(it);
+    else if (it.isMesh && it.material) {
+      if (Array.isArray(it.material)) for (const m of it.material) if (m && m.color) out.push(m);
+      else if (it.material.color) out.push(it.material);
+    } else if (it.traverse) {
+      it.traverse(ch => {
+        if (ch.isMesh && ch.material) {
+          if (Array.isArray(ch.material)) for (const m of ch.material) if (m && m.color) out.push(m);
+          else if (ch.material.color) out.push(ch.material);
+        }
+      });
+    }
+  }
+  return out;
+}
+
 const PROPS = new Map();
-const _puddleGeo = new THREE.CircleGeometry(1.05, 24);
-_puddleGeo.rotateX(-Math.PI / 2);
-(STORY.props || []).forEach((ps) => {
+(STORY.props || []).forEach((ps, idx) => {
   const obj = buildStoryProp(ps.kind || 'crate', SR.toon, ps.color || '#d98a38');
-  obj.scale.setScalar(ps.scale ?? 1.0);
-  obj.position.set(ps.x ?? 0, ps.y ?? 0, ps.z ?? -2.0);
+  const baseScale = ps.scale ?? 1.0;
+  obj.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(obj);
+  const sz = bb.getSize(V(0, 0, 0));
+  const groundOffsetY = isFinite(bb.min.y) ? -bb.min.y : 0;
+  const horizR = Math.max(0.45, Math.hypot(sz.x, sz.z) * 0.5);
+
+  obj.scale.setScalar(baseScale);
+  obj.position.set(ps.x ?? 0, Math.max(0, ps.y ?? 0) + groundOffsetY * baseScale, ps.z ?? -2.0);
   obj.rotation.y = ps.ry ?? 0;
   obj.visible = ps.visible !== false;
   scene.add(obj);
-  const puddle = new THREE.Mesh(
-    _puddleGeo,
-    new THREE.MeshBasicMaterial({ color: '#58c0f0', transparent: true, opacity: 0.62, depthWrite: false })
-  );
-  puddle.position.set(ps.x ?? 0, 0.018, ps.z ?? -2.0);
+
+  const ao = makeContactAO(clamp(horizR * baseScale * 1.18, 0.52, 1.55), 0.38);
+  ao.position.set(ps.x ?? 0, 0.012, ps.z ?? -2.0);
+  ao.visible = obj.visible;
+  scene.add(ao);
+
+  const puddle = makeFeatheredPuddle('#4eb8eb');
+  puddle.position.set(ps.x ?? 0, 0.016 + (idx % 6) * 0.001, ps.z ?? -2.0);
+  puddle.rotation.y = (ps.ry ?? 0) + idx * 1.13;
   puddle.visible = false;
   scene.add(puddle);
-  const tintMats = obj.userData.tintMats || [];
+
+  const tintMats = Array.isArray(obj.userData.tintMats) ? obj.userData.tintMats : collectColorMats(obj);
+  const coatNode = obj.userData.outerCoat || null;
+  const coreNode = obj.userData.innerCore || null;
+  const coatMats = collectColorMats(coatNode);
+  const coreMats = collectColorMats(coreNode);
   const baseColor = (tintMats[0] && tintMats[0].color) ? tintMats[0].color.clone() : new THREE.Color(ps.color || '#d98a38');
-  PROPS.set(ps.id, { obj, spec: ps, puddle, tintMats, baseColor });
+  const baseCoatColor = (coatMats[0] && coatMats[0].color) ? coatMats[0].color.clone() : baseColor.clone();
+  const baseCoatOpacity = (coatMats[0] && typeof coatMats[0].opacity === 'number') ? coatMats[0].opacity : 0.65;
+  const baseCoreColor = (coreMats[0] && coreMats[0].color) ? coreMats[0].color.clone() : new THREE.Color('#8ee6ff');
+
+  PROPS.set(ps.id, {
+    obj, spec: ps, ao, puddle,
+    tintMats, coatNode, coreNode, coatMats, coreMats,
+    baseColor, baseCoatColor, baseCoatOpacity, baseCoreColor,
+    groundOffsetY, horizR, idx,
+    smashChunks: [],
+  });
 });
 
-// ---------- 2D cartoon FX sprites (bubbles, dust puffs, glow burst) ----------
+// ---------- 2D cartoon FX sprites (bubbles, soft backlight halo, dust, steam, lingering debris) ----------
 function makeBubble(drawFn, scale = 0.42, depthTest = false, renderOrder = 10) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   drawFn(cv.getContext('2d'));
@@ -254,7 +476,7 @@ const badgeBubble = (sym, col) => makeBubble(g => {
     }
     g.closePath(); g.fill(); g.stroke();
   } else {
-    g.fillStyle = col; g.font = 'bold 72px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, 64, 86);
+    g.fillStyle = col; g.font = 'bold 72px InterBlack, Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, 64, 86);
   }
 }, 0.40);
 const BUBBLES = {
@@ -264,42 +486,44 @@ const BUBBLES = {
   'i': badgeBubble('i', '#10b981'),
 };
 
-const GLOW_BURST = makeBubble(g => {
-  const gr = g.createRadialGradient(64, 64, 8, 64, 64, 62);
-  gr.addColorStop(0, 'rgba(255,244,176,0.72)');
-  gr.addColorStop(0.45, 'rgba(255,204,90,0.32)');
+// Subtle soft backlight halo placed BEHIND head/shoulders (never slapped on chest!)
+const BACK_HALO = makeBubble(g => {
+  const gr = g.createRadialGradient(64, 64, 14, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,244,196,0.40)');
+  gr.addColorStop(0.45, 'rgba(255,214,120,0.18)');
   gr.addColorStop(1, 'rgba(255,204,90,0.0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-}, 1.85, true, 1);
+}, 1.45, true, 0);
 
 const DUST_POOL = [];
 const dustTex = (() => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const g = cv.getContext('2d');
   const gr = g.createRadialGradient(32, 32, 2, 32, 32, 28);
-  gr.addColorStop(0, 'rgba(246,242,234,0.92)');
-  gr.addColorStop(0.6, 'rgba(246,242,234,0.52)');
+  gr.addColorStop(0, 'rgba(246,242,234,0.88)');
+  gr.addColorStop(0.55, 'rgba(246,242,234,0.46)');
   gr.addColorStop(1, 'rgba(246,242,234,0.0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-for (let i = 0; i < 24; i++) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, opacity: 0.7, depthWrite: false }));
+for (let i = 0; i < 26; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, opacity: 0.68, depthWrite: false }));
   sp.visible = false; scene.add(sp); DUST_POOL.push(sp);
 }
 
 const STEAM_POOL = [];
-for (let i = 0; i < 18; i++) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: '#f5fbff', transparent: true, opacity: 0.55, depthWrite: false }));
+for (let i = 0; i < 22; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: '#f5fbff', transparent: true, opacity: 0.52, depthWrite: false }));
   sp.visible = false; scene.add(sp); STEAM_POOL.push(sp);
 }
 
 const DEBRIS_POOL = [];
-const _debrisGeo = new THREE.BoxGeometry(0.18, 0.14, 0.16);
-for (let i = 0; i < 14; i++) {
-  const m = new THREE.Mesh(_debrisGeo, SR.toon('#2b303a', { rim: 0.45 }));
+const _debrisGeo = new THREE.BoxGeometry(0.18, 0.12, 0.16);
+for (let i = 0; i < 24; i++) {
+  const m = new THREE.Mesh(_debrisGeo, new THREE.MeshStandardMaterial({ color: '#2b303a', roughness: 0.85, metalness: 0.05 }));
   m.visible = false;
   m.castShadow = true;
+  m.receiveShadow = true;
   scene.add(m);
   DEBRIS_POOL.push(m);
 }
@@ -341,16 +565,28 @@ function getLocalArmTargets(pose, t, phase) {
   }
 }
 
-function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, pointWorldTarget, lookWorldTarget, shotRelT) {
+function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, pointWorldTarget, lookWorldTarget, shotRelT, activeHold) {
   const isMoving = locoClip === 'walk' || locoClip === 'run' || locoClip === 'sneak_pose';
   if (isMoving) {
     safeClipAt(c, locoClip, locoPhase);
+    // Keep expressive upper-body acting alive during walks/runs when holding or gesturing
+    if (curPose === 'carry' || activeHold === 'lantern' || activeHold === 'paint_bucket' || activeHold === 'briefcase') {
+      armIK(c, 'Right', Lw(c, -0.26, 1.16 + Math.sin(t * 6.5 + c.phase) * 0.03, 0.40), dirW(c, -1, -0.25, -0.15));
+      if (curPose === 'carry') {
+        armIK(c, 'Left', Lw(c, 0.26, 1.16 + Math.sin(t * 6.5 + c.phase) * 0.03, 0.40), dirW(c, 1, -0.25, -0.15));
+      }
+    } else if (curPose === 'point' && pointWorldTarget) {
+      const sh = SR.wp(c.bone('RightArm'));
+      const pt = sh.clone().add(pointWorldTarget.clone().sub(sh).normalize().multiplyScalar(0.64));
+      armIK(c, 'Right', pt, dirW(c, -1, -0.25, 0));
+    } else if (curPose === 'wave') {
+      armIK(c, 'Right', Lw(c, -0.46 + 0.14 * Math.sin(t * 10), 1.92, 0.14), dirW(c, -1, -0.25, -0.2));
+    }
   } else {
     safeClipAt(c, 'idle', t * 0.85 + c.phase * 2.3);
-    // Subtle natural arm rest offset + breathing
     const f = dirW(c, 0, 0, 1);
-    SR.rotWorld(c.bone('LeftArm'), f, 0.46 + 0.03 * Math.sin(t * 1.9 + c.phase));
-    SR.rotWorld(c.bone('RightArm'), f, -0.46 - 0.03 * Math.sin(t * 1.9 + c.phase));
+    SR.rotWorld(c.bone('LeftArm'), f, 0.46 + 0.035 * Math.sin(t * 1.9 + c.phase));
+    SR.rotWorld(c.bone('RightArm'), f, -0.46 - 0.035 * Math.sin(t * 1.9 + c.phase));
     SR.rotWorld(c.bone('LeftForeArm'), f, -0.26);
     SR.rotWorld(c.bone('RightForeArm'), f, 0.26);
 
@@ -361,99 +597,211 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
       const b = tgtCur || { L: [0.34, 0.9, 0.05], R: [-0.34, 0.9, 0.05], spine: 0 };
       const k = smooth(blendK);
       const lx = lerp(a.L[0], b.L[0], k), ly = lerp(a.L[1], b.L[1], k), lz = lerp(a.L[2], b.L[2], k);
-      const rx = lerp(a.R[0], b.R[0], k), ry = lerp(a.R[1], b.R[1], k), rz = lerp(a.R[2], b.R[2], k);
+      let rx = lerp(a.R[0], b.R[0], k), ry = lerp(a.R[1], b.R[1], k), rz = lerp(a.R[2], b.R[2], k);
+      if (activeHold && curPose === 'idle') {
+        rx = -0.28; ry = 1.12 + 0.02 * Math.sin(t * 2.1 + c.phase); rz = 0.34;
+      }
       const sp = lerp(a.spine, b.spine, k);
       if (Math.abs(sp) > 0.005) SR.rotWorld(c.bone('Spine1'), LEFT(c), sp);
       armIK(c, 'Left', Lw(c, lx, ly, lz), dirW(c, 1, -0.25, -0.2));
-      if (curPose === 'point' && pointWorldTarget && k > 0.35) {
+      if (curPose === 'point' && pointWorldTarget && k > 0.30) {
         const sh = SR.wp(c.bone('RightArm'));
         const pt = sh.clone().add(pointWorldTarget.clone().sub(sh).normalize().multiplyScalar(0.64));
         armIK(c, 'Right', Lw(c, rx, ry, rz).lerp(pt, k), dirW(c, -1, -0.25, 0));
       } else {
         armIK(c, 'Right', Lw(c, rx, ry, rz), dirW(c, -1, -0.25, -0.2));
       }
+    } else if (activeHold) {
+      armIK(c, 'Right', Lw(c, -0.28, 1.12 + 0.025 * Math.sin(t * 2.1 + c.phase), 0.34), dirW(c, -1, -0.25, -0.2));
     }
     if (curPose === 'nod') {
-      SR.rotWorld(c.bone('Head'), LEFT(c), Math.sin(shotRelT * 8.5) * 0.22);
+      SR.rotWorld(c.bone('Head'), LEFT(c), Math.sin(shotRelT * 8.5) * 0.24);
     } else if (curPose === 'shake_head') {
-      SR.rotWorld(c.bone('Head'), UP, Math.sin(shotRelT * 10.5) * 0.28);
+      SR.rotWorld(c.bone('Head'), UP, Math.sin(shotRelT * 10.5) * 0.30);
     }
   }
 
-  // Smooth clamped head tracking toward speaker/prop
-  if (lookWorldTarget && !isMoving) {
+  // Wider head tracking (±30°) + subtle vertical pitch + micro eye-dart life, even during movement
+  if (lookWorldTarget) {
     const hc = headC(c);
     const desiredYaw = yawTo(hc.x, hc.z, lookWorldTarget.x, lookWorldTarget.z);
-    const relYaw = clamp(wrapAng(desiredYaw - c.root.rotation.y), -0.44, 0.44);
-    SR.rotWorld(c.bone('Head'), UP, relYaw * 0.65);
+    const maxYaw = isMoving ? 0.34 : 0.56;
+    const microDart = Math.sin(t * 0.9 + c.phase * 4.1) * 0.045;
+    const relYaw = clamp(wrapAng(desiredYaw - c.root.rotation.y) + microDart, -maxYaw, maxYaw);
+    SR.rotWorld(c.bone('Head'), UP, relYaw * (isMoving ? 0.72 : 0.85));
+    const hDist = Math.max(0.5, Math.hypot(lookWorldTarget.x - hc.x, lookWorldTarget.z - hc.z));
+    const pitch = clamp(Math.atan2(hc.y - lookWorldTarget.y, hDist), -0.16, 0.22);
+    if (Math.abs(pitch) > 0.015 && curPose !== 'nod') {
+      SR.rotWorld(c.bone('Head'), LEFT(c), pitch * 0.65);
+    }
   }
 }
 
-// ---------- build shot timeline + continuous actor states ----------
-const SHOTS = [];
+// ---------- build expanded Director v2 segment timeline (v1 & v2 compatible) ----------
+const SEGMENTS = [];
 let cursor = 0;
 let lastWorld = defaultWorldName;
 let lastMood = STORY.mood || 'day';
 const runningActorState = new Map();
 for (const [id, c] of ACTORS.entries()) {
-  runningActorState.set(id, { x: c.baseX, z: c.baseZ, ry: c.baseRy, pose: 'idle' });
+  runningActorState.set(id, {
+    x: c.baseX, z: c.baseZ, ry: c.baseRy,
+    pose: 'idle', mood: 'calm', holdProp: c.baseHoldProp,
+  });
 }
 
-for (let i = 0; i < (STORY.shots || []).length; i++) {
-  const s = STORY.shots[i];
+const rawShots = Array.isArray(STORY.shots) ? STORY.shots : [];
+for (let i = 0; i < rawShots.length; i++) {
+  const s = rawShots[i];
   const line = s.lineId ? LINES_MAP.get(s.lineId) : null;
-  const t0 = s.t0 ?? (line ? Math.max(0, line.start - 0.08) : cursor);
-  let dur = s.dur;
+  const t0 = s.t0 != null ? Number(s.t0) : (line ? Math.max(0, line.start - 0.06) : cursor);
+  let dur = s.dur != null ? Number(s.dur) : 0;
   if (!dur) {
-    const next = STORY.shots[i + 1];
+    const next = rawShots[i + 1];
     const nextLine = next?.lineId ? LINES_MAP.get(next.lineId) : null;
     if (next && (next.t0 != null || nextLine)) {
-      dur = Math.max(1.2, (next.t0 ?? Math.max(0, nextLine.start - 0.08)) - t0);
+      const nextT0 = next.t0 != null ? Number(next.t0) : Math.max(0, nextLine.start - 0.06);
+      dur = Math.max(0.9, nextT0 - t0);
     } else if (line) {
-      dur = Math.max(1.8, line.end - t0 + 0.4);
+      dur = Math.max(1.6, line.end - t0 + 0.35);
     } else {
-      dur = 3.2;
+      dur = 3.0;
     }
   }
+
   const worldName = (s.world && WORLD_BUILDERS[s.world]) ? s.world : lastWorld;
   const moodName = (s.mood && MOODS[s.mood]) ? s.mood : lastMood;
   const prevMood = lastMood;
   const worldChanged = i > 0 && worldName !== lastWorld;
 
-  const actorPlans = {};
-  for (const [id] of ACTORS.entries()) {
-    const prev = runningActorState.get(id);
-    const st = (s.cast && s.cast[id]) || {};
-    const startX = st.fromX ?? prev.x;
-    const startZ = st.fromZ ?? prev.z;
-    const endX = st.moveTo ? st.moveTo[0] : (st.x ?? startX);
-    const endZ = st.moveTo ? st.moveTo[1] : (st.z ?? startZ);
-    const dist = Math.hypot(endX - startX, endZ - startZ);
-    const endRy = st.ry ?? prev.ry;
-    const pose = st.pose || (dist > 0.35 ? (st.moveMode === 'run' ? 'run' : 'walk') : 'idle');
-    actorPlans[id] = {
-      startX, startZ, endX, endZ, dist,
-      startRy: prev.ry, endRy,
-      prevPose: worldChanged ? pose : prev.pose,
-      pose,
-      mood: st.mood || 'calm',
-      moveMode: st.moveMode || (dist > 3.2 ? 'run' : dist > 0.25 ? 'walk' : 'stay'),
-      faceAt: st.faceAt || '',
-      pointAt: st.pointAt || '',
-      lipSyncLine: st.lipSyncLine || (pose === 'talk' ? s.lineId : ''),
-      bubble: st.bubble || '',
-      hop: !!st.hop,
-      glow: !!st.glow,
-    };
-    runningActorState.set(id, { x: endX, z: endZ, ry: endRy, pose });
+  // Build sorted beat list inside parent shot [0, dur)
+  const rawBeats = Array.isArray(s.beats) && s.beats.length > 0 ? s.beats : null;
+  let subSpecs;
+  if (rawBeats) {
+    const resolved = rawBeats.map((b, bi) => {
+      let relT = null;
+      if (b.atWord) {
+        const wt = findWordTime(s.lineId, b.atWord);
+        if (wt != null) relT = clamp(wt - t0 - 0.04, 0, Math.max(0, dur - 0.22));
+      }
+      if (relT == null && b.atFrac != null) {
+        relT = clamp(Number(b.atFrac) * dur, 0, Math.max(0, dur - 0.22));
+      }
+      if (relT == null) {
+        relT = clamp((bi / rawBeats.length) * dur, 0, Math.max(0, dur - 0.22));
+      }
+      return { relT, beat: b, bi };
+    }).sort((a, b) => a.relT - b.relT || a.bi - b.bi);
+
+    // Ensure coverage from relT = 0
+    if (resolved[0].relT > 0.16) {
+      resolved.unshift({ relT: 0, beat: {}, bi: -1 });
+    } else {
+      resolved[0].relT = 0;
+    }
+
+    // Drop near-duplicate timestamps (< 0.24s apart)
+    const pruned = [];
+    for (const item of resolved) {
+      if (pruned.length > 0 && item.relT - pruned[pruned.length - 1].relT < 0.24) {
+        pruned[pruned.length - 1].beat = { ...pruned[pruned.length - 1].beat, ...item.beat };
+      } else {
+        pruned.push(item);
+      }
+    }
+    subSpecs = pruned.map((item, idx) => {
+      const endRel = idx + 1 < pruned.length ? pruned[idx + 1].relT : dur;
+      return {
+        segT0: t0 + item.relT,
+        segDur: Math.max(0.24, endRel - item.relT),
+        isFirstBeat: idx === 0,
+        beat: item.beat,
+      };
+    });
+  } else {
+    subSpecs = [{ segT0: t0, segDur: dur, isFirstBeat: true, beat: null }];
   }
 
-  SHOTS.push({ ...s, t0, dur, worldName, moodName, prevMood, worldChanged, actorPlans });
+  for (let bi = 0; bi < subSpecs.length; bi++) {
+    const { segT0, segDur, isFirstBeat, beat } = subSpecs[bi];
+    const b = beat || {};
+    const mergedCam = b.cam ? { ...(typeof s.cam === 'object' ? s.cam : { preset: s.cam }), ...b.cam } : (s.cam || {});
+    const mergedPropAnims = {};
+    if (isFirstBeat && s.propAnims) {
+      for (const [pid, pa] of Object.entries(s.propAnims)) mergedPropAnims[pid] = { ...pa };
+    }
+    if (b.propAnims) {
+      for (const [pid, pa] of Object.entries(b.propAnims)) {
+        mergedPropAnims[pid] = { ...(mergedPropAnims[pid] || {}), ...pa };
+      }
+    }
+    const diagSpec = b.diagram || (isFirstBeat ? s.diagram : (mergedCam.preset === 'diagram_board' ? s.diagram : null)) || null;
+    const isSubBeat = !isFirstBeat;
+    const actorPlans = {};
+
+    for (const [id] of ACTORS.entries()) {
+      const prev = runningActorState.get(id);
+      const baseSt = (s.cast && s.cast[id]) || {};
+      const beatSt = (b.cast && b.cast[id]) || {};
+      const st = isFirstBeat ? baseSt : { ...beatSt };
+
+      const startX = st.fromX ?? prev.x;
+      const startZ = st.fromZ ?? prev.z;
+      const endX = st.moveTo ? st.moveTo[0] : (st.x ?? startX);
+      const endZ = st.moveTo ? st.moveTo[1] : (st.z ?? startZ);
+      const dist = Math.hypot(endX - startX, endZ - startZ);
+      const endRy = st.ry ?? prev.ry;
+      const pose = st.pose || (isFirstBeat ? (dist > 0.35 ? (st.moveMode === 'run' ? 'run' : 'walk') : 'idle') : prev.pose);
+      const mood = st.mood || (isFirstBeat ? 'calm' : prev.mood);
+      let holdProp = prev.holdProp;
+      if (Object.prototype.hasOwnProperty.call(st, 'holdProp')) {
+        holdProp = (st.holdProp && st.holdProp !== 'none') ? st.holdProp : '';
+      }
+
+      actorPlans[id] = {
+        startX, startZ, endX, endZ, dist,
+        startRy: prev.ry, endRy,
+        prevPose: (worldChanged && isFirstBeat) ? pose : prev.pose,
+        pose,
+        mood,
+        holdProp,
+        moveMode: st.moveMode || (dist > 3.2 ? 'run' : dist > 0.25 ? 'walk' : 'stay'),
+        faceAt: st.faceAt ?? (isFirstBeat ? '' : (baseSt.faceAt || '')),
+        pointAt: st.pointAt ?? (isFirstBeat ? '' : (baseSt.pointAt || '')),
+        lipSyncLine: st.lipSyncLine || (pose === 'talk' ? s.lineId : (!isFirstBeat ? (baseSt.lipSyncLine || '') : '')),
+        bubble: st.bubble !== undefined ? st.bubble : (isFirstBeat ? '' : ''),
+        hop: !!st.hop,
+        glow: st.glow !== undefined ? !!st.glow : (isFirstBeat ? false : !!baseSt.glow),
+      };
+      runningActorState.set(id, { x: endX, z: endZ, ry: endRy, pose, mood, holdProp });
+    }
+
+    SEGMENTS.push({
+      lineId: s.lineId,
+      worldName,
+      moodName,
+      prevMood,
+      worldChanged: worldChanged && isFirstBeat,
+      parentT0: t0,
+      parentDur: dur,
+      t0: segT0,
+      dur: segDur,
+      isSubBeat,
+      train: s.train || {},
+      cam: mergedCam,
+      propAnims: mergedPropAnims,
+      diagram: diagSpec,
+      flash: !!b.flash || (worldChanged && isFirstBeat && b.flash !== false),
+      shake: Number(b.shake || 0),
+      actorPlans,
+    });
+  }
+
   lastWorld = worldName;
   lastMood = moodName;
   cursor = t0 + dur;
 }
-SHOTS.sort((a, b) => a.t0 - b.t0);
+SEGMENTS.sort((a, b) => a.t0 - b.t0);
 const TOTAL_DUR = TIMING?.duration || STORY.duration || Math.max(10, cursor);
 
 // ---------- smooth mood & lighting interpolation ----------
@@ -478,6 +826,11 @@ function applyInterpolatedMood(prevName, curName, k, glowMats) {
   hemi.groundColor.copy(_cTmp1.set(a.hemiBot)).lerp(_cTmp2.set(b.hemiBot), k);
   hemi.intensity = lerp(a.hemi, b.hemi, k);
 
+  if (hasIBL && 'environmentIntensity' in scene) {
+    const envTarget = (name) => (name === 'night' || name === 'storm') ? 0.14 : (name === 'sunset' || name === 'golden') ? 0.36 : 0.48;
+    scene.environmentIntensity = lerp(envTarget(prevName), envTarget(curName), k);
+  }
+
   renderer.toneMappingExposure = lerp(a.exp, b.exp, k);
   U.uSat.value = lerp(a.sat, b.sat, k);
   U.uCon.value = lerp(a.con, b.con, k);
@@ -499,125 +852,382 @@ function applyInterpolatedMood(prevName, curName, k, glowMats) {
   }
 }
 
-// ---------- RicksClips3000 camera choreography ----------
-let focus = V(0, 1.2, 0), dofOn = null;
-function look(pos, tgt, fov = 44, roll = 0) {
-  camera.position.copy(pos);
+// ---------- RicksClips3000 camera choreography (17 presets + active-target framing) ----------
+let focus = V(0, 1.2, 0), dofOn = null, shadowRadius = 10;
+function look(pos, tgt, fov = 42, roll = 0, shakeAmp = 0, tNow = 0) {
+  let px = pos.x, py = pos.y, pz = pos.z;
+  let tx = tgt.x, ty = tgt.y, tz = tgt.z;
+  let rr = roll;
+  if (shakeAmp > 0.001) {
+    const sx = (Math.sin(tNow * 57.3) * 0.55 + Math.sin(tNow * 91.7) * 0.45) * shakeAmp;
+    const sy = (Math.cos(tNow * 63.1) * 0.55 + Math.sin(tNow * 83.9) * 0.45) * shakeAmp * 0.72;
+    px += sx; py += sy; tx += sx * 0.35; ty += sy * 0.35;
+    rr += sx * 0.09;
+  }
+  camera.position.set(px, py, pz);
   camera.up.set(0, 1, 0);
-  camera.lookAt(tgt);
-  if (roll) camera.rotateZ(roll);
+  camera.lookAt(tx, ty, tz);
+  if (rr) camera.rotateZ(rr);
   camera.fov = fov;
   camera.aspect = WW / HH;
   camera.updateProjectionMatrix();
-  focus.copy(tgt);
+  focus.set(tx, ty, tz);
 }
 
-function applyCamera(shot, t) {
+function applyCamera(seg, t, extraShake, diagCenterWorld) {
   dofOn = null;
-  const rawU = clamp((t - shot.t0) / Math.max(0.25, shot.dur));
-  const uBurst = eout(clamp(rawU * 1.85));
+  shadowRadius = 10;
+  const relT = Math.max(0, t - seg.t0);
+  const dur = Math.max(0.24, seg.dur);
+  const rawU = clamp(relT / dur);
+  // Ease-out 8-10 frame (~0.30s) arrival burst, then subtle alive hold/creep
+  const uBurst = eout(clamp(relT / 0.30));
   const uDrift = eio(rawU);
-  const midBeat = shot.dur >= 4.4 ? smooth(clamp((rawU - 0.48) / 0.18)) : 0;
-  const cam = shot.cam || {};
+  const cam = seg.cam || {};
   const preset = typeof cam === 'string' ? cam : (cam.preset || 'hero_low');
-  // Speaker lock: prefer explicitly speaking actor when whip_pan targets someone else
+
   let speakerId = null;
-  for (const [aid, pl] of Object.entries(shot.actorPlans || {})) {
-    if (pl.lipSyncLine && pl.lipSyncLine === shot.lineId) { speakerId = aid; break; }
+  for (const [aid, pl] of Object.entries(seg.actorPlans || {})) {
+    if (pl.lipSyncLine && pl.lipSyncLine === seg.lineId) { speakerId = aid; break; }
   }
   const actorA = ACTORS.get(cam.target) || ACTORS.get(speakerId) || ACTOR_LIST[0];
-  const actorB = ACTORS.get(cam.toTarget) || (speakerId && speakerId !== actorA?.id ? ACTORS.get(speakerId) : null) || ACTOR_LIST[1] || actorA;
-  const hcA = actorA ? headC(actorA) : V(0, 1.4, 0);
-  const hcB = actorB ? headC(actorB) : V(1.5, 1.4, 0);
+  const actorB = ACTORS.get(cam.toTarget)
+    || (speakerId && speakerId !== actorA?.id ? ACTORS.get(speakerId) : null)
+    || ACTOR_LIST.find(a => a.id !== actorA?.id)
+    || actorA;
+  const hcA = actorA ? headC(actorA) : V(0, 1.35, 0);
+  const hcB = actorB ? headC(actorB) : V(1.4, 1.35, 0);
   const propEntry = cam.propTarget ? PROPS.get(cam.propTarget) : null;
-  const propPos = propEntry ? propEntry.obj.position.clone().add(V(0, 0.45, 0)) : hcA;
+  const propPos = propEntry
+    ? propEntry.obj.position.clone().add(V(0, Math.max(0.32, propEntry.horizR * 0.65), 0))
+    : hcA;
+
   const aspect = WW / HH;
-  const breatheX = Math.sin(t * 0.9) * 0.04;
-  const breatheY = Math.cos(t * 1.1) * 0.03;
+  const breatheX = Math.sin(t * 0.95) * 0.025;
+  const breatheY = Math.cos(t * 1.15) * 0.02;
+  const shakeEnv = seg.shake > 0 ? seg.shake * Math.exp(-relT * 5.2) : 0;
+  const shakeAmp = Math.max(shakeEnv, extraShake);
+  const fitDist = (span, fovDeg) => Math.max(2.9, span / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg / 2)) * aspect));
 
-  // Keep actor framing cleanly on viewer (+Z) hemisphere with portrait-safe distance
-  const visibleXs = ACTOR_LIST.map(a => headC(a).x);
-  const spanAll = Math.max(3.6, Math.max(...visibleXs) - Math.min(...visibleXs) + 2.0);
-  const cxAll = (Math.max(...visibleXs) + Math.min(...visibleXs)) * 0.5;
-  const fitDist = (span, fovDeg) => Math.max(4.6, span / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg / 2)) * aspect));
+  // Active-target span (NOT blindly all 3 actors!)
+  const activeSpan = Math.max(2.1, hcA.distanceTo(hcB) + 1.15);
+  const activeMid = hcA.clone().lerp(hcB, 0.5);
 
-  if (preset === 'establish_crane') {
-    const mid = V(cxAll, 1.05, hcA.z * 0.35);
-    const fov = 50;
-    const d = fitDist(spanAll * 0.92, fov);
-    const p0 = V(mid.x - 2.2, 4.4, mid.z + d + 1.8);
-    const p1 = V(mid.x + 0.5, 1.95, mid.z + d - 0.8 - midBeat * 0.9);
-    look(p0.lerp(p1, uBurst).add(V(breatheX, breatheY, 0)), V(mid.x, 0.95, mid.z - 0.35), fov);
-  } else if (preset === 'hero_low') {
-    const d = lerp(4.5, 3.4, uDrift) - midBeat * 0.35;
-    const pos = V(hcA.x + lerp(-0.8, 0.45, uDrift) + breatheX, lerp(1.08, 1.32, uBurst) + breatheY, hcA.z + d);
-    look(pos, hcA.clone().add(V(0, -0.25, 0)), 44);
-    dofOn = [pos.distanceTo(hcA), 0.0038];
-  } else if (preset === 'track_follow') {
-    const pos = V(hcA.x + lerp(1.5, -0.7, uDrift), 1.6 + breatheY, hcA.z + 5.2 - midBeat * 0.55);
-    look(pos, hcA.clone().add(V(0, -0.25, 0)), 46);
-    dofOn = [pos.distanceTo(hcA), 0.0032];
-  } else if (preset === 'two_shot') {
-    const mid = hcA.clone().lerp(hcB, 0.5);
-    const span = Math.max(2.6, hcA.distanceTo(hcB) + 1.9);
+  if (preset === 'diagram_board' && diagCenterWorld) {
+    const fov = 40;
+    const distH = (DIAG_H * 1.38) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)));
+    const distW = (DIAG_W * 1.18) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect);
+    const d = Math.max(distH, distW, 3.0);
+    const p = V(diagCenterWorld.x + breatheX * 0.4, diagCenterWorld.y + 0.04 + breatheY * 0.4, diagCenterWorld.z + lerp(d + 0.45, d - 0.12, uBurst) - uDrift * 0.18);
+    look(p, diagCenterWorld, fov, 0, shakeAmp, t);
+  } else if (preset === 'ecu_prop') {
+    const baseD = Math.max(1.85, (propEntry ? propEntry.horizR * 2.55 : 2.1));
+    const p = V(propPos.x + lerp(0.55, 0.18, uBurst) + breatheX * 0.5, propPos.y + lerp(0.58, 0.40, uBurst) + breatheY * 0.5, propPos.z + lerp(baseD + 0.45, baseD - 0.15, uBurst) - uDrift * 0.18);
+    look(p, propPos.clone().add(V(0, 0.05, 0)), 34, 0, shakeAmp, t);
+    dofOn = [p.distanceTo(propPos), 0.011];
+  } else if (preset === 'ecu_face') {
+    const side = (actorA?.id === 'doubter' ? -0.26 : 0.26);
+    const p = V(hcA.x + lerp(side * 1.6, side * 0.75, uBurst) + breatheX * 0.4, hcA.y - 0.04 + breatheY * 0.4, hcA.z + lerp(2.25, 1.78, uBurst) - uDrift * 0.12);
+    look(p, hcA.clone().add(V(0, -0.05, 0)), 32, 0, shakeAmp, t);
+    dofOn = [p.distanceTo(hcA), 0.011];
+  } else if (preset === 'low_dutch') {
+    const d = lerp(3.4, 2.7, uBurst) - uDrift * 0.22;
+    const tilt = (actorA?.id === 'doubter' ? -0.105 : 0.105) * (0.75 + 0.25 * uBurst);
+    const p = V(hcA.x + lerp(-0.65, 0.3, uDrift) + breatheX, 0.68 + breatheY, hcA.z + d);
+    look(p, hcA.clone().add(V(0, -0.18, 0)), 38, tilt, shakeAmp, t);
+    dofOn = [p.distanceTo(hcA), 0.0082];
+  } else if (preset === 'top_down') {
+    shadowRadius = 14;
+    const cx = propEntry ? lerp(activeMid.x, propPos.x, 0.5) : activeMid.x;
+    const cz = propEntry ? lerp(activeMid.z, propPos.z, 0.5) : activeMid.z;
+    const p = V(cx + lerp(-0.9, 0.9, uDrift), lerp(8.2, 6.9, uBurst), cz + lerp(4.2, 3.3, uBurst));
+    look(p, V(cx, 0.25, cz - 0.35), 44, 0, shakeAmp, t);
+  } else if (preset === 'establish_crane') {
+    shadowRadius = 14;
     const fov = 46;
-    const dist = fitDist(span, fov) - midBeat * 0.65;
-    const pos = V(mid.x + lerp(0.85, -0.75, uDrift) + breatheX, 1.62 + breatheY, mid.z + dist);
-    look(pos, mid.clone().add(V(0, -0.2, 0)), fov);
+    const d = Math.max(4.4, fitDist(activeSpan * 1.15, fov));
+    const p0 = V(activeMid.x - 1.8, 3.7, activeMid.z + d + 1.4);
+    const p1 = V(activeMid.x + 0.4, 1.85, activeMid.z + d - 0.7 - uDrift * 0.35);
+    look(p0.lerp(p1, uBurst).add(V(breatheX, breatheY, 0)), V(activeMid.x, 0.92, activeMid.z - 0.35), fov, 0, shakeAmp, t);
+  } else if (preset === 'hero_low') {
+    const d = lerp(3.55, 2.75, uBurst) - uDrift * 0.24;
+    const pos = V(hcA.x + lerp(-0.55, 0.28, uDrift) + breatheX, lerp(1.02, 1.24, uBurst) + breatheY, hcA.z + d);
+    look(pos, hcA.clone().add(V(0, -0.22, 0)), 38, 0, shakeAmp, t);
+    dofOn = [pos.distanceTo(hcA), 0.0086];
+  } else if (preset === 'track_follow') {
+    const pos = V(hcA.x + lerp(1.25, -0.55, uDrift), 1.48 + breatheY, hcA.z + lerp(4.3, 3.6, uBurst));
+    look(pos, hcA.clone().add(V(0, -0.22, 0)), 42, 0, shakeAmp, t);
+    dofOn = [pos.distanceTo(hcA), 0.0068];
+  } else if (preset === 'two_shot') {
+    const fov = 42;
+    const dist = Math.min(6.4, fitDist(activeSpan * 1.08, fov)) - uDrift * 0.35;
+    const pos = V(activeMid.x + lerp(0.65, -0.55, uDrift) + breatheX, 1.52 + breatheY, activeMid.z + dist);
+    look(pos, activeMid.clone().add(V(0, -0.18, 0)), fov, 0, shakeAmp, t);
   } else if (preset === 'ots_actor') {
-    const pos = V((hcA.x + hcB.x) * 0.5 + (hcB.x >= hcA.x ? 1.4 : -1.4), 1.62, Math.max(hcA.z, hcB.z) + 4.7 - midBeat * 0.4);
-    look(pos, hcA.clone().add(V(0, -0.15, 0)), 42);
-    dofOn = [pos.distanceTo(hcA), 0.004];
+    const sideSign = hcB.x >= hcA.x ? 1 : -1;
+    const pos = V(hcB.x + sideSign * 0.85, hcB.y + 0.06, hcB.z + 1.45);
+    if (pos.distanceTo(hcA) < 2.1) pos.z = Math.max(hcA.z, hcB.z) + 3.2;
+    look(pos, hcA.clone().add(V(0, -0.12, 0)), 38, 0, shakeAmp, t);
+    dofOn = [pos.distanceTo(hcA), 0.0095];
   } else if (preset === 'ots_prop') {
-    const pos = V(propPos.x + lerp(1.2, 0.25, uBurst), propPos.y + 1.25, propPos.z + lerp(4.6, 3.5, uDrift) - midBeat * 0.35);
-    look(pos, propPos.clone().add(V(0, 0.15, 0)), 44);
-    dofOn = [pos.distanceTo(propPos), 0.004];
+    // FIXED: Always frame prop AND nearest visible actor so shots never become empty 0-actor corners!
+    let nearActor = actorA;
+    let bestD = Infinity;
+    for (const a of ACTOR_LIST) {
+      const dd = headC(a).distanceTo(propPos);
+      if (dd < bestD) { bestD = dd; nearActor = a; }
+    }
+    const nearH = nearActor ? headC(nearActor) : propPos;
+    const usePair = bestD < 4.0;
+    const frameTgt = usePair ? propPos.clone().lerp(nearH, 0.42) : propPos.clone().add(V(0, 0.25, 0));
+    const pairSpan = usePair ? Math.max(2.0, propPos.distanceTo(nearH) + 1.1) : 2.1;
+    const dist = Math.min(5.6, fitDist(pairSpan, 40));
+    const sideBias = usePair ? (nearH.x <= propPos.x ? 0.95 : -0.95) : 0.7;
+    const pos = V(frameTgt.x + lerp(sideBias * 1.25, sideBias * 0.65, uBurst) + breatheX, Math.max(1.38, frameTgt.y + 0.55) + breatheY, Math.max(propPos.z, nearH.z) + lerp(dist + 0.5, dist - 0.15, uBurst) - uDrift * 0.25);
+    look(pos, frameTgt, 40, 0, shakeAmp, t);
+    dofOn = [pos.distanceTo(propPos), 0.0085];
   } else if (preset === 'whip_pan') {
-    const w = eio(clamp((rawU - 0.12) / 0.22));
-    const mid = hcA.clone().lerp(hcB, 0.5);
-    const dist = Math.max(5.2, fitDist(Math.max(2.6, hcA.distanceTo(hcB) + 1.6), 44));
-    const tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.18, 0));
-    const pos = V(lerp(mid.x, tgt.x, w * 0.45), 1.62 + breatheY, Math.max(hcA.z, hcB.z) + lerp(dist, dist - 0.7, w) - midBeat * 0.35);
-    look(pos, tgt, 44, (w > 0.05 && w < 0.95) ? 0.06 : 0);
-    dofOn = [pos.distanceTo(tgt), 0.0032];
+    const w = eout(clamp((relT - 0.08) / 0.28));
+    const dist = Math.min(5.8, Math.max(3.8, fitDist(activeSpan * 1.05, 42)));
+    const tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.16, 0));
+    const pos = V(lerp(activeMid.x, tgt.x, w * 0.45), 1.54 + breatheY, Math.max(hcA.z, hcB.z) + lerp(dist, dist - 0.55, w) - uDrift * 0.2);
+    const whipPulse = (w > 0.04 && w < 0.94) ? Math.sin(w * Math.PI) : 0;
+    look(pos, tgt, 42 + whipPulse * 4.5, whipPulse * 0.068, shakeAmp, t);
+    dofOn = [pos.distanceTo(tgt), 0.0065];
   } else if (preset === 'dolly_zoom') {
-    const dz = lerp(3.4, 5.4, uDrift);
-    const fov = 2 * Math.atan(1.38 / dz) * 180 / Math.PI;
-    const targetP = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.55) : hcA.clone().add(V(0, -0.18, 0));
-    const pos = V(targetP.x + 0.3, 1.56, targetP.z + dz);
-    look(pos, targetP, clamp(fov, 26, 54), -0.045 * uDrift);
-    dofOn = [dz, 0.004];
+    const dz = lerp(2.7, 4.9, uDrift);
+    const fov = 2 * Math.atan(1.18 / dz) * 180 / Math.PI;
+    const targetP = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.48) : hcA.clone().add(V(0, -0.14, 0));
+    const pos = V(targetP.x + 0.22, 1.48, targetP.z + dz);
+    look(pos, targetP, clamp(fov, 26, 52), -0.052 * uDrift, shakeAmp, t);
+    dofOn = [dz, 0.0092];
   } else if (preset === 'orbit_reveal') {
-    const ang = lerp(-0.52, 0.52, uDrift);
-    const r = lerp(5.9, 5.1, uDrift) - midBeat * 0.4;
-    const pos = V(hcA.x + Math.sin(ang) * r, 2.05 + 0.2 * Math.cos(ang), Math.max(hcA.z, 0.9) + Math.cos(ang) * r);
-    look(pos, hcA.clone().add(V(0, -0.18, 0)), 46);
+    const ang = lerp(-0.56, 0.56, uDrift);
+    const r = lerp(4.6, 3.85, uBurst) - uDrift * 0.22;
+    const pos = V(hcA.x + Math.sin(ang) * r, 1.78 + 0.16 * Math.cos(ang), Math.max(hcA.z, 0.5) + Math.cos(ang) * r);
+    look(pos, hcA.clone().add(V(0, -0.18, 0)), 42, 0, shakeAmp, t);
   } else if (preset === 'dramatic_push') {
-    const focusP = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.45) : hcA.clone().add(V(0, -0.18, 0));
-    const pos = V(focusP.x + lerp(-0.7, 0.25, uBurst), 1.56, focusP.z + lerp(5.4, 3.6, uBurst) - midBeat * 0.3);
-    look(pos, focusP, 43, 0.022 * uDrift);
-    dofOn = [pos.distanceTo(focusP), 0.0038];
+    const focusP = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.45) : hcA.clone().add(V(0, -0.16, 0));
+    const pos = V(focusP.x + lerp(-0.52, 0.18, uBurst), 1.48, focusP.z + lerp(4.2, 2.75, uBurst) - uDrift * 0.2);
+    look(pos, focusP, 39, 0.024 * uDrift, shakeAmp, t);
+    dofOn = [pos.distanceTo(focusP), 0.009];
   } else if (preset === 'action_tilt') {
-    const mid = hcA.clone().lerp(hcB, 0.5);
-    const dist = fitDist(Math.max(3.2, hcA.distanceTo(hcB) + 1.8), 46);
-    const pos = V(mid.x - 0.8 + uDrift * 1.2, 1.35, mid.z + dist);
-    look(pos, mid.clone().add(V(0, -0.08, 0)), 46, 0.08 * Math.sin(rawU * Math.PI));
+    const dist = Math.min(5.6, fitDist(activeSpan * 1.05, 42));
+    const pos = V(activeMid.x - 0.6 + uDrift * 1.0, 1.26, activeMid.z + dist);
+    look(pos, activeMid.clone().add(V(0, -0.08, 0)), 42, 0.095 * Math.sin(rawU * Math.PI), shakeAmp, t);
   } else {
     // wide_pullback
-    const mid = V(cxAll, 1.05, hcA.z * 0.35);
-    const fov = 48;
-    const d = fitDist(spanAll * 0.92, fov);
-    const pos = V(mid.x + lerp(-0.5, 0.7, uDrift), lerp(1.9, 3.2, uDrift), mid.z + lerp(d - 0.9, d + 1.4, uDrift));
-    look(pos, V(mid.x, 0.95, mid.z - 0.35), fov);
+    shadowRadius = 14;
+    const fov = 46;
+    const d = Math.max(4.4, fitDist(activeSpan * 1.15, fov));
+    const pos = V(activeMid.x + lerp(-0.4, 0.55, uDrift), lerp(1.75, 2.85, uDrift), activeMid.z + lerp(d - 0.7, d + 1.1, uDrift));
+    look(pos, V(activeMid.x, 0.90, activeMid.z - 0.35), fov, 0, shakeAmp, t);
   }
 }
 
-// ---------- frame render ----------
+// ---------- offscreen 2D-canvas animated safe-zone captions (?cap=1) ----------
+const WEAK_END_WORDS = new Set([
+  'of', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'the', 'and', 'but', 'or',
+  'by', 'with', 'from', 'into', 'his', 'her', 'its', 'my', 'your', 'our', 'their',
+  'was', 'is', 'are', 'were', 'as', 'if', 'so', 'no', 'not',
+]);
+const SPEAKER_TINTS = {
+  narrator: '#ffffff',
+  hero: '#7dd3fc',
+  doubter: '#fca5a5',
+};
+
+const stripEdgeQuotes = s => String(s || '').replace(/^["'“”‘’]+|["'“”‘’]+$/g, '');
+
+const CAP_CHUNKS = [];
+if (CAP_ON && TIMING && Array.isArray(TIMING.lines)) {
+  for (const l of TIMING.lines) {
+    const lw = l.words || [];
+    if (!lw.length) continue;
+    const speaker = String(l.speaker || LINE_SPEAKER.get(l.id) || 'narrator').toLowerCase();
+    const chunks = [];
+    let cur = [];
+    for (let i = 0; i < lw.length; i++) {
+      const w = lw[i];
+      cur.push(w);
+      const rawClean = stripEdgeQuotes(w.w);
+      const bare = rawClean.toLowerCase().replace(/[^a-z']/g, '');
+      const endPunct = /[.!?,;:—–]$/.test(rawClean);
+      const nextW = lw[i + 1];
+      const charLen = cur.reduce((acc, x) => acc + stripEdgeQuotes(x.w).length, 0) + Math.max(0, cur.length - 1);
+      const nextLen = nextW ? stripEdgeQuotes(nextW.w).length + 1 : 0;
+      const isWeakEnd = nextW && WEAK_END_WORDS.has(bare);
+      const shouldBreak = !nextW
+        || endPunct
+        || (cur.length >= 4 && !isWeakEnd)
+        || (cur.length >= 3 && (!isWeakEnd || charLen + nextLen > 24))
+        || (cur.length >= 2 && !isWeakEnd && charLen + nextLen > 20);
+      if (shouldBreak) {
+        chunks.push(cur);
+        cur = [];
+      }
+    }
+    for (let ci = 0; ci < chunks.length; ci++) {
+      const ch = chunks[ci];
+      const tStart = ch[0].t;
+      const tEnd = ci + 1 < chunks.length ? Math.min(chunks[ci + 1][0].t, ch[ch.length - 1].t + 0.95) : Math.min(l.end + 0.22, ch[ch.length - 1].t + 0.95);
+      CAP_CHUNKS.push({
+        t0: tStart,
+        t1: Math.max(tStart + 0.08, tEnd),
+        speaker,
+        words: ch.map((w, wi) => ({
+          txt: stripEdgeQuotes(w.w).toUpperCase(),
+          t0: w.t,
+          t1: wi + 1 < ch.length ? ch[wi + 1].t : tEnd,
+        })),
+      });
+    }
+  }
+}
+
+const CAP_CARDS = [];
+if (CAP_ON && Array.isArray(CARDS_RAW)) {
+  const resolveCardT = (val, plus) => {
+    let base = 0;
+    if (val === 'end') base = TOTAL_DUR;
+    else if (typeof val === 'string' && LINES_MAP.has(val)) base = LINES_MAP.get(val).start;
+    else base = Number(val) || 0;
+    return base + (Number(plus) || 0);
+  };
+  for (const c of CARDS_RAW) {
+    const t0 = resolveCardT(c.from, c.plus);
+    const rawT1 = resolveCardT(c.to ?? 'end', c.toPlus);
+    // Keep cards snappy (max 2.2s visible!)
+    const t1 = Math.min(rawT1, t0 + 2.2);
+    if (t1 > t0 + 0.25 && c.text) {
+      CAP_CARDS.push({
+        text: String(c.text).toUpperCase(),
+        t0,
+        t1,
+        y: 0.145,
+        color: c.color || '#facc15',
+      });
+    }
+  }
+}
+
+function drawCaptions2D(ctx, t) {
+  ctx.drawImage(canvas, 0, 0, WW, HH);
+  const scaleFactor = HH / 1920;
+
+  // 1. Animated top stamp cards (no ugly flat grey pill box!)
+  for (const card of CAP_CARDS) {
+    if (t < card.t0 || t >= card.t1) continue;
+    const inU = clamp((t - card.t0) / 0.20);
+    const outU = clamp((card.t1 - t) / 0.18);
+    const s = inU < 1 ? (0.72 + 0.28 * overshoot(inU)) : (outU < 1 ? lerp(0.88, 1.0, outU) : 1.0);
+    const alpha = Math.min(1, inU * 3.0) * outU;
+    const slideY = (1 - eout(inU)) * (-22 * scaleFactor);
+
+    let fontSize = Math.round(64 * scaleFactor);
+    ctx.save();
+    ctx.translate(WW * 0.5, HH * card.y + slideY);
+    ctx.scale(s, s);
+    ctx.globalAlpha = alpha;
+    ctx.font = `400 ${fontSize}px Anton, InterBlack, Impact, "Arial Black", sans-serif`;
+    const maxW = WW * 0.78;
+    while (ctx.measureText(card.text).width > maxW && fontSize > Math.round(34 * scaleFactor)) {
+      fontSize -= 2;
+      ctx.font = `400 ${fontSize}px Anton, InterBlack, Impact, "Arial Black", sans-serif`;
+    }
+    const tw = ctx.measureText(card.text).width;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.shadowColor = 'rgba(0,0,0,0.72)';
+    ctx.shadowBlur = 16 * scaleFactor;
+    ctx.shadowOffsetY = 5 * scaleFactor;
+    ctx.lineWidth = Math.max(8, fontSize * 0.20);
+    ctx.strokeStyle = '#09090b';
+    ctx.strokeText(card.text, 0, 0);
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = card.color;
+    ctx.fillText(card.text, 0, 0);
+    // Crisp accent underline
+    ctx.fillStyle = card.color;
+    ctx.fillRect(-tw * 0.42, fontSize * 0.52, tw * 0.84, Math.max(4, Math.round(7 * scaleFactor)));
+    ctx.restore();
+  }
+
+  // 2. Clause-aware 2-4 word animated safe-zone captions (NO pill box!)
+  const chunk = CAP_CHUNKS.find(c => t >= c.t0 && t < c.t1);
+  if (!chunk) return;
+  const chAge = t - chunk.t0;
+  // Pop-scale overshoot 0.86 -> 1.10 -> 1.00 in ~3 frames (0.10s)
+  const chScale = chAge < 0.055 ? lerp(0.86, 1.10, eout(chAge / 0.055))
+    : chAge < 0.11 ? lerp(1.10, 1.0, (chAge - 0.055) / 0.055) : 1.0;
+
+  let fontSize = Math.round(82 * scaleFactor);
+  const maxW = WW - Math.round(240 * (WW / 1080)); // Clear right Shorts icon rail
+  ctx.font = `900 ${fontSize}px InterBlack, Anton, "Arial Black", sans-serif`;
+  const spaceW = () => ctx.measureText(' ').width;
+  const measureLine = () => {
+    const sw = spaceW();
+    return chunk.words.reduce((acc, w) => acc + ctx.measureText(w.txt).width, 0) + sw * Math.max(0, chunk.words.length - 1);
+  };
+  while (measureLine() > maxW && fontSize > Math.round(46 * scaleFactor)) {
+    fontSize -= 3;
+    ctx.font = `900 ${fontSize}px InterBlack, Anton, "Arial Black", sans-serif`;
+  }
+
+  const sw = spaceW();
+  const widths = chunk.words.map(w => ctx.measureText(w.txt).width);
+  const totalW = widths.reduce((a, b) => a + b, 0) + sw * Math.max(0, widths.length - 1);
+  const baseCol = SPEAKER_TINTS[chunk.speaker] || '#ffffff';
+
+  ctx.save();
+  ctx.translate(WW * 0.5, HH * CAP_Y);
+  ctx.scale(chScale, chScale);
+  ctx.font = `900 ${fontSize}px InterBlack, Anton, "Arial Black", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+
+  let cx = -totalW * 0.5;
+  for (let i = 0; i < chunk.words.length; i++) {
+    const w = chunk.words[i];
+    const ww = widths[i];
+    const isActive = t >= w.t0 && t < w.t1;
+    const wAge = t - w.t0;
+    const wScale = isActive ? (wAge < 0.05 ? lerp(1.0, 1.12, wAge / 0.05) : wAge < 0.12 ? lerp(1.12, 1.04, (wAge - 0.05) / 0.07) : 1.04) : 1.0;
+    const wLift = isActive ? -5 * scaleFactor : 0;
+
+    ctx.save();
+    ctx.translate(cx + ww * 0.5, wLift);
+    ctx.scale(wScale, wScale);
+    ctx.shadowColor = 'rgba(0,0,0,0.78)';
+    ctx.shadowBlur = 14 * scaleFactor;
+    ctx.shadowOffsetY = 6 * scaleFactor;
+    ctx.lineWidth = Math.max(10, fontSize * 0.22);
+    ctx.strokeStyle = '#07070a';
+    ctx.strokeText(w.txt, 0, 0);
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = isActive ? '#facc15' : baseCol;
+    ctx.fillText(w.txt, 0, 0);
+    ctx.restore();
+    cx += ww + sw;
+  }
+  ctx.restore();
+}
+
+// ---------- frame render (100% seek-safe) ----------
 function frame(t) {
-  let active = SHOTS[0];
-  for (const s of SHOTS) if (t >= s.t0) active = s;
-  const shotRelT = Math.max(0, t - active.t0);
-  const uShot = clamp(shotRelT / Math.max(0.2, active.dur));
+  let activeIdx = 0;
+  for (let i = 0; i < SEGMENTS.length; i++) {
+    if (t >= SEGMENTS[i].t0) activeIdx = i;
+  }
+  const active = SEGMENTS[activeIdx];
+  const segRelT = Math.max(0, t - active.t0);
+  const parentRelT = Math.max(0, t - active.parentT0);
+  const uSeg = clamp(segRelT / Math.max(0.2, active.dur));
+  const uParent = clamp(parentRelT / Math.max(0.2, active.parentDur));
 
   // Switch active world visibility
   for (const [wn, obj] of WORLDS.entries()) obj.group.visible = (wn === active.worldName);
@@ -625,28 +1235,36 @@ function frame(t) {
   if (curWorld) {
     const trainOpts = active.train || {};
     curWorld.update(t, {
-      trainX: trainOpts.z0 != null ? lerp(trainOpts.z0, trainOpts.z1 ?? trainOpts.z0, uShot) : (trainOpts.x0 != null ? lerp(trainOpts.x0, trainOpts.x1 ?? trainOpts.x0, uShot) : undefined),
+      trainX: trainOpts.z0 != null
+        ? lerp(trainOpts.z0, trainOpts.z1 ?? trainOpts.z0, uParent)
+        : (trainOpts.x0 != null ? lerp(trainOpts.x0, trainOpts.x1 ?? trainOpts.x0, uParent) : undefined),
       showTrain: trainOpts.visible !== false,
     });
   }
   SKY.cloudGroup.rotation.y = t * 0.008;
 
-  // Smooth world transition crossfade + lighting mood lerp
+  // Brief 4-frame white flash on key transitions/world changes (no jarring black dip!)
+  let flashLift = 0;
+  if (active.flash && segRelT < 0.14) {
+    flashLift = Math.pow(1 - segRelT / 0.14, 2) * (active.worldChanged ? 0.55 : 0.72);
+  }
+  U.uLift.value.setScalar(flashLift);
+
   let fadeVal = 0;
-  if (active.worldChanged && shotRelT < 0.22) fadeVal = 1.0 - smooth(shotRelT / 0.22);
-  if (t > TOTAL_DUR - 0.35) fadeVal = Math.max(fadeVal, smooth((t - (TOTAL_DUR - 0.35)) / 0.35));
+  if (t > TOTAL_DUR - 0.32) fadeVal = smooth((t - (TOTAL_DUR - 0.32)) / 0.32);
   U.uFade.value = fadeVal;
 
-  const moodK = smooth(clamp(shotRelT / 0.75));
+  const moodK = smooth(clamp(parentRelT / 0.75));
   applyInterpolatedMood(active.prevMood, active.moodName, moodK, curWorld?.glowMats);
 
-  // Reset FX sprites & debris
+  // Reset FX sprites & debris pools
   Object.values(BUBBLES).forEach(b => { b.visible = false; });
-  GLOW_BURST.visible = false;
+  BACK_HALO.visible = false;
   DUST_POOL.forEach(d => { d.visible = false; });
   STEAM_POOL.forEach(s => { s.visible = false; });
   DEBRIS_POOL.forEach(m => { m.visible = false; });
-  let dustIdx = 0, steamIdx = 0, debrisIdx = 0;
+  let dustIdx = 0, steamIdx = 0, debrisIdx = 0, smashShake = 0;
+
   const spawnDust = (x, y, z, scale, opacity = 0.55) => {
     if (dustIdx >= DUST_POOL.length) return;
     const sp = DUST_POOL[dustIdx++];
@@ -655,61 +1273,112 @@ function frame(t) {
     sp.scale.setScalar(scale);
     sp.material.opacity = opacity;
   };
-  const spawnSteam = (x, y, z, count = 4) => {
+  const spawnSteam = (x, y, z, count = 5) => {
     for (let k = 0; k < count; k++) {
       if (steamIdx >= STEAM_POOL.length) return;
       const ph = ((t * 0.72 + k / count) % 1);
       const sp = STEAM_POOL[steamIdx++];
       sp.visible = true;
-      sp.position.set(x + Math.sin(t * 2.1 + k * 1.7) * 0.22, y + ph * 1.25, z + Math.cos(t * 1.7 + k) * 0.14);
-      sp.scale.setScalar(0.35 + ph * 0.65);
-      sp.material.opacity = 0.56 * (1 - ph);
+      sp.position.set(x + Math.sin(t * 2.1 + k * 1.7) * 0.24, y + ph * 1.35, z + Math.cos(t * 1.7 + k) * 0.16);
+      sp.scale.setScalar(0.32 + ph * 0.68);
+      sp.material.opacity = 0.52 * (1 - ph);
     }
   };
-  const spawnBurst = (x, y, z, u, colHex = '#1e293b') => {
-    if (u <= 0 || u >= 1.2) return;
-    for (let k = 0; k < 10; k++) {
+  const spawnBurstOrRubble = (x, y, z, ageSec, colHex = '#1e2430', count = 10) => {
+    if (ageSec < 0) return;
+    const burstDur = 0.90;
+    const u = Math.min(1.0, ageSec / burstDur);
+    for (let k = 0; k < count; k++) {
       if (debrisIdx >= DEBRIS_POOL.length) return;
       const m = DEBRIS_POOL[debrisIdx++];
-      const ang = (k / 10) * Math.PI * 2 + 0.3;
-      const spd = 1.6 + (k % 3) * 0.65;
-      const h = Math.max(0.08, y + (2.4 + (k % 2) * 0.9) * u - 4.8 * u * u);
+      const ang = (k / count) * Math.PI * 2 + 0.37;
+      const spd = 1.4 + (k % 3) * 0.55;
+      const settled = ageSec >= burstDur;
+      const h = settled ? 0.06 : Math.max(0.06, y + (2.35 + (k % 2) * 0.85) * u - 4.75 * u * u);
+      const distR = spd * (settled ? 0.92 + (k % 3) * 0.14 : u);
       m.visible = true;
       m.material.color.set(colHex);
-      m.position.set(x + Math.cos(ang) * spd * u, h, z + Math.sin(ang) * spd * u);
-      m.rotation.set(u * (5 + k), u * (4 + k * 0.7), u * 3);
-      m.scale.setScalar(Math.max(0.15, 1.0 - u * 0.72));
+      m.position.set(x + Math.cos(ang) * distR, h, z + Math.sin(ang) * distR);
+      if (settled) {
+        m.rotation.set((k % 2) * 0.35, ang + 0.6, (k % 3 - 1) * 0.22);
+        m.scale.setScalar(0.65 + (k % 3) * 0.15);
+      } else {
+        m.rotation.set(u * (5 + k), u * (4 + k * 0.7), u * 3);
+        m.scale.setScalar(Math.max(0.55, 1.0 - u * 0.32));
+      }
     }
-    spawnDust(x, y + 0.35, z, 0.9 + u * 1.1, Math.max(0, 0.65 * (1 - u)));
+    if (ageSec < burstDur) {
+      spawnDust(x, y + 0.32, z, 0.95 + u * 1.15, Math.max(0, 0.62 * (1 - u)));
+    }
   };
 
-  // Seek-safe prop update: compute persistent state from shot 0..active
-  const activeIdx = SHOTS.indexOf(active);
-  for (const [, { obj, spec, puddle, tintMats, baseColor }] of PROPS.entries()) {
+  // Diagram cutaway board visibility & lazy redraw
+  const diagActive = !!(active.diagram && (active.cam?.preset === 'diagram_board' || active.diagram.forceVisible));
+  let diagCenterWorld = null;
+  if (diagActive) {
+    const sig = JSON.stringify(active.diagram);
+    if (sig !== lastDiagSig) {
+      if (DIAG.userData && typeof DIAG.userData.update === 'function') DIAG.userData.update(active.diagram);
+      lastDiagSig = sig;
+    }
+    const popK = segRelT < 0.24 ? (0.76 + 0.24 * overshoot(segRelT / 0.24)) : 1.0;
+    DIAG.visible = true;
+    DIAG.position.set(0, DIAG_BASE_OFFSET_Y * popK, -0.6);
+    DIAG.rotation.set(0, 0, 0);
+    DIAG.scale.setScalar(popK);
+    diagCenterWorld = V(0, DIAG_LOCAL_CENTER_Y * popK, -0.6);
+  } else {
+    DIAG.visible = false;
+  }
+
+  // Seek-safe prop update across segments 0..activeIdx (persistent coat/melt/smash/rubble!)
+  for (const [, p] of PROPS.entries()) {
+    const {
+      obj, spec, ao, puddle,
+      tintMats, coatNode, coreNode, coatMats, coreMats,
+      baseColor, baseCoatColor, baseCoatOpacity, baseCoreColor,
+      groundOffsetY,
+    } = p;
     if (spec.world && spec.world !== active.worldName) {
-      obj.visible = false;
-      puddle.visible = false;
+      obj.visible = false; ao.visible = false; puddle.visible = false;
       continue;
     }
     let curCol = baseColor.clone();
-    let curSY = 1.0;
-    let curSX = 1.0;
-    let curSZ = 1.0;
+    let curCoatCol = baseCoatColor.clone();
+    let curCoreCol = baseCoreColor.clone();
+    let curCoatOp = baseCoatOpacity;
+    let curSY = 1.0, curSX = 1.0, curSZ = 1.0;
     let curPuddle = 0.0;
     let vis = spec.visible !== false;
-    let px = spec.x ?? 0, py = spec.y ?? 0, pz = spec.z ?? -2.0;
+    let px = spec.x ?? 0, py = Math.max(0, spec.y ?? 0), pz = spec.z ?? -2.0;
+    let smashT = null, smashCol = '#1e2430';
 
     for (let si = 0; si <= activeIdx; si++) {
-      const sh = SHOTS[si];
+      const sh = SEGMENTS[si];
       const pa = (sh.propAnims && sh.propAnims[spec.id]) || null;
       if (!pa) continue;
       const isCur = (si === activeIdx);
-      const k = isCur ? eio(clamp(shotRelT / Math.max(0.25, sh.dur * 0.75))) : 1.0;
+      const k = isCur ? eio(clamp(segRelT / Math.max(0.25, sh.dur * 0.72))) : 1.0;
       if (pa.visible != null) vis = !!pa.visible;
       if (pa.moveTo) { px = lerp(px, pa.moveTo[0], k); pz = lerp(pz, pa.moveTo[1], k); }
       if (pa.colorTo) {
         const tgtC = new THREE.Color(pa.colorTo);
-        curCol.lerp(tgtC, isCur ? eio(clamp(shotRelT / 0.95)) : 1.0);
+        const ck = isCur ? eio(clamp(segRelT / 0.85)) : 1.0;
+        curCol.lerp(tgtC, ck);
+        curCoatCol.lerp(tgtC, ck);
+        if (coatMats.length && pa.coatOpacity == null) {
+          // Painting an ice_block dark raises its coat opacity visibly while keeping core cold!
+          curCoatOp = lerp(curCoatOp, 0.90, ck);
+        }
+      }
+      if (pa.coatColorTo) {
+        curCoatCol.lerp(new THREE.Color(pa.coatColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
+      }
+      if (pa.innerColorTo) {
+        curCoreCol.lerp(new THREE.Color(pa.innerColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
+      }
+      if (typeof pa.coatOpacity === 'number') {
+        curCoatOp = lerp(curCoatOp, clamp(pa.coatOpacity, 0, 1), isCur ? eio(clamp(segRelT / 0.7)) : 1.0);
       }
       if (Array.isArray(pa.scaleY)) curSY = lerp(pa.scaleY[0], pa.scaleY[1], k);
       else if (typeof pa.scaleY === 'number') curSY = lerp(curSY, pa.scaleY, k);
@@ -718,101 +1387,173 @@ function frame(t) {
       if (typeof pa.puddle === 'number') curPuddle = lerp(curPuddle, pa.puddle, k);
       else if (pa.puddle === true || pa.effect === 'melt') curPuddle = lerp(curPuddle, 1.0, k);
       else if (pa.puddle === false) curPuddle = 0.0;
+      if ((pa.burst || pa.effect === 'smash') && smashT == null) {
+        smashT = sh.t0 + 0.25;
+        if (pa.burstColor) smashCol = pa.burstColor;
+        else if (curCoatCol) smashCol = '#' + curCoatCol.getHexString();
+      }
     }
 
     const anim = (active.propAnims && active.propAnims[spec.id]) || {};
-    obj.visible = vis;
-    if (!obj.visible) { puddle.visible = false; continue; }
+    obj.visible = vis && !diagActive;
+    if (!obj.visible) {
+      ao.visible = false; puddle.visible = false;
+      continue;
+    }
+
     for (const tm of tintMats) { if (tm && tm.color) tm.color.copy(curCol); }
+    for (const cm of coatMats) {
+      if (cm && cm.color) cm.color.copy(curCoatCol);
+      if (cm && typeof cm.opacity === 'number' && cm.transparent) cm.opacity = curCoatOp;
+    }
+    for (const km of coreMats) { if (km && km.color) km.color.copy(curCoreCol); }
 
     const baseS = spec.scale ?? 1;
-    let sPop = 1.0;
-    if (anim.effect === 'bob') py += Math.sin(t * 3.0) * 0.14;
+    let sPopX = 1.0, sPopY = 1.0, sPopZ = 1.0;
+    const isHeavy = HEAVY_PROPS.has(spec.kind || 'crate');
+    if (anim.effect === 'bob') {
+      // Heavy props stay grounded (gentle micro-settle only); light props bob softly >= 0
+      py += isHeavy ? 0 : (0.05 + Math.sin(t * 3.0) * 0.05);
+    }
     if (anim.effect === 'spin') obj.rotation.y = t * 1.9;
     else obj.rotation.y = spec.ry ?? 0;
-    if (anim.effect === 'shake') px += Math.sin(t * 38) * 0.045;
-    if (anim.effect === 'pop_in') sPop = 0.2 + 0.8 * eout(clamp(shotRelT / 0.35));
-    obj.scale.set(baseS * curSX * sPop, baseS * curSY * sPop, baseS * curSZ * sPop);
-    obj.position.set(px, py, pz);
+    if (anim.effect === 'shake') px += Math.sin(t * 42) * 0.042;
+    if (anim.effect === 'pop_in') {
+      const sp = 0.15 + 0.85 * overshoot(clamp(segRelT / 0.34));
+      sPopX = sPopZ = sp;
+      sPopY = sp * (segRelT < 0.18 ? 1.12 : 1.0);
+    }
+
+    const smashAge = smashT != null ? (t - smashT) : -1;
+    if (smashAge >= 0) {
+      if (smashAge < 0.45) {
+        smashShake = Math.max(smashShake, 0.16 * Math.exp(-smashAge * 7.5));
+      }
+      if (coatNode && coreNode) {
+        // Ice block smash: shatter outer coat away to reveal gleaming intact cold core!
+        if (coatNode.isMesh || coatNode.isGroup) coatNode.visible = smashAge < 0.20;
+        if (coreNode.isMesh || coreNode.isGroup) coreNode.visible = true;
+      } else if (smashAge > 0.28) {
+        // Generic prop smash: collapse broken remains instead of respawning intact cube
+        curSY = Math.min(curSY, 0.26);
+      }
+      spawnBurstOrRubble(px, Math.max(0.32, py + 0.42 * baseS * curSY), pz, smashAge, smashCol, 10);
+    } else if (coatNode && (coatNode.isMesh || coatNode.isGroup)) {
+      coatNode.visible = true;
+    }
+
+    py = Math.max(0, py);
+    obj.scale.set(baseS * curSX * sPopX, baseS * curSY * sPopY, baseS * curSZ * sPopZ);
+    obj.position.set(px, py + groundOffsetY * baseS * curSY * sPopY, pz);
+
+    ao.visible = true;
+    ao.position.set(px, 0.012, pz);
+    ao.scale.setScalar(clamp((curSX + curSZ) * 0.5, 0.65, 1.4));
 
     puddle.visible = curPuddle > 0.03;
     if (puddle.visible) {
-      puddle.position.set(px, 0.018, pz);
-      puddle.scale.setScalar((0.35 + curPuddle * 0.95) * baseS);
+      puddle.position.set(px, 0.016 + (p.idx % 6) * 0.001, pz);
+      puddle.scale.setScalar((0.35 + curPuddle * 1.05) * baseS);
     }
     if (anim.steam || anim.effect === 'steam') {
-      spawnSteam(px, py + Math.max(0.45, 0.78 * baseS * curSY), pz, 4);
-    }
-    if (anim.burst || anim.effect === 'smash') {
-      const bu = (shotRelT - 0.35) / 0.95;
-      spawnBurst(px, py + 0.45 * baseS * curSY, pz, bu, anim.burstColor || '#1e2430');
+      spawnSteam(px, py + Math.max(0.45, 0.78 * baseS * curSY), pz, 5);
     }
   }
 
-  // First pass: position & orientation for all actors
+  // First pass: position, squash/stretch, orientation & ground contact AO for actors
   const posMap = new Map();
+  const pushFromProps = (x, z) => {
+    let rx = x, rz = z;
+    for (const [, { obj: pObj, spec: pSpec, horizR }] of PROPS.entries()) {
+      if (!pObj.visible) continue;
+      if (pSpec.world && pSpec.world !== active.worldName) continue;
+      const minR = Math.max(0.56, horizR) * (pSpec.scale ?? 1) + 0.46;
+      const dx = rx - pObj.position.x;
+      const dz = rz - pObj.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < minR) {
+        if (d < 0.01) rz = pObj.position.z + minR;
+        else { const push = minR / d; rx = pObj.position.x + dx * push; rz = pObj.position.z + dz * push; }
+      }
+    }
+    return [rx, rz];
+  };
+
   for (const [id, c] of ACTORS.entries()) {
     const pl = active.actorPlans[id];
-    const moveU = eio(clamp(uShot * (pl.moveMode === 'run' ? 1.15 : 1.0)));
+    const moveU = eio(clamp(uSeg * (pl.moveMode === 'run' ? 1.15 : 1.0)));
     let x = lerp(pl.startX, pl.endX, moveU);
     let z = lerp(pl.startZ, pl.endZ, moveU);
     const distNow = Math.hypot(x - pl.startX, z - pl.startZ);
     const isMovingNow = pl.dist > 0.25 && moveU < 0.96 && pl.moveMode !== 'stay';
 
-    // Gentle radial pushout so actors never clip inside visible props
-    for (const [, { obj: pObj, spec: pSpec }] of PROPS.entries()) {
-      if (!pObj.visible) continue;
-      if (pSpec.world && pSpec.world !== active.worldName) continue;
-      const minR = 0.56 * (pSpec.scale ?? 1) + 0.44;
-      const dx = x - pObj.position.x;
-      const dz = z - pObj.position.z;
-      const d = Math.hypot(dx, dz);
-      if (d < minR) {
-        if (d < 0.01) { z = pObj.position.z + minR; }
-        else { const push = minR / d; x = pObj.position.x + dx * push; z = pObj.position.z + dz * push; }
+    [x, z] = pushFromProps(x, z);
+
+    // Reaction hop + squash & stretch
+    let y = 0, sqY = 1.0, sqXZ = 1.0;
+    if (pl.hop && segRelT < 0.65) {
+      const hu = segRelT / 0.52;
+      if (hu < 1.0) {
+        y = Math.sin(hu * Math.PI) * 0.28;
+        const vel = Math.cos(hu * Math.PI);
+        sqY = 1.0 + 0.09 * Math.abs(vel) - 0.05 * Math.sin(hu * Math.PI);
+        sqXZ = 1.0 / Math.sqrt(sqY);
+        if (hu > 0.80) spawnDust(x, 0.16, z, 0.45 * (1 - hu) * 4, 0.48);
+      } else {
+        const landU = (segRelT - 0.52) / 0.13;
+        sqY = lerp(0.88, 1.0, eout(landU));
+        sqXZ = lerp(1.07, 1.0, eout(landU));
       }
+    } else if (smashShake > 0.02) {
+      sqY = 1.0 - smashShake * 0.35;
+      sqXZ = 1.0 + smashShake * 0.20;
+    } else {
+      const breath = Math.sin(t * 2.1 + c.phase * 2.0) * 0.008;
+      sqY = 1.0 + breath;
+      sqXZ = 1.0 - breath * 0.5;
     }
 
-    // Reaction hop parabola
-    let y = 0;
-    if (pl.hop && shotRelT < 0.55) {
-      const hu = shotRelT / 0.55;
-      y = Math.sin(hu * Math.PI) * 0.26;
-      if (hu > 0.82) spawnDust(x, 0.18, z, 0.48 * (1 - hu) * 4, 0.5);
-    }
-
-    // Auto face travel vector while moving, then turn smoothly to target
-    let ry = lerpAng(pl.startRy, pl.endRy, smooth(clamp(shotRelT / 0.45)));
+    let ry = lerpAng(pl.startRy, pl.endRy, smooth(clamp(segRelT / 0.42)));
     if (isMovingNow) {
       const moveYaw = yawTo(pl.startX, pl.startZ, pl.endX, pl.endZ);
-      ry = lerpAng(pl.startRy, moveYaw, smooth(clamp(shotRelT / 0.22)));
-      // Footstep dust puffs behind moving character
+      ry = lerpAng(pl.startRy, moveYaw, smooth(clamp(segRelT / 0.22)));
       const puffPh = (distNow * 1.4) % 1;
-      spawnDust(x - Math.sin(moveYaw) * 0.35, 0.16 + puffPh * 0.18, z - Math.cos(moveYaw) * 0.35, 0.22 + puffPh * 0.38, 0.48 * (1 - puffPh));
+      spawnDust(x - Math.sin(moveYaw) * 0.35, 0.14 + puffPh * 0.18, z - Math.cos(moveYaw) * 0.35, 0.22 + puffPh * 0.36, 0.45 * (1 - puffPh));
     }
 
-    c.root.visible = true;
+    c.root.visible = !diagActive;
     c.root.position.set(x, y, z);
+    c.root.scale.set(BASE_ACTOR_SCALE * sqXZ, BASE_ACTOR_SCALE * sqY, BASE_ACTOR_SCALE * sqXZ);
     c.root.rotation.set(0, ry, 0);
-    c.root.updateMatrixWorld(true);
+    c.contactAO.visible = !diagActive;
+    c.contactAO.position.set(x, 0.012, z);
+    c.contactAO.scale.setScalar(clamp(1.0 - y * 0.65, 0.55, 1.0));
+    if (c.contactAO.material) c.contactAO.material.opacity = clamp(0.42 - y * 0.65, 0.14, 0.42);
     posMap.set(id, { x, z, y, ry, pl, distNow, isMovingNow });
   }
 
-  // Soft actor-vs-actor separation so background characters don't overlap
+  // Actor-vs-actor separation
   const idsArr = Array.from(posMap.keys());
   for (let i = 0; i < idsArr.length; i++) {
     for (let j = i + 1; j < idsArr.length; j++) {
       const a = posMap.get(idsArr[i]), b = posMap.get(idsArr[j]);
       const dx = b.x - a.x, dz = b.z - a.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.92 && d > 0.001) {
-        const push = (0.92 - d) * 0.5;
+      if (d < 0.96 && d > 0.001) {
+        const push = (0.96 - d) * 0.5;
         a.x -= (dx / d) * push; a.z -= (dz / d) * push;
         b.x += (dx / d) * push; b.z += (dz / d) * push;
-        ACTORS.get(idsArr[i]).root.position.set(a.x, a.y, a.z);
-        ACTORS.get(idsArr[j]).root.position.set(b.x, b.y, b.z);
       }
     }
+  }
+
+  // SECOND prop-pushout pass AFTER actor-actor separation (prevents leg-in-prop clipping like still-46.0!)
+  for (const [id, c] of ACTORS.entries()) {
+    const info = posMap.get(id);
+    [info.x, info.z] = pushFromProps(info.x, info.z);
+    c.root.position.set(info.x, info.y, info.z);
+    c.contactAO.position.set(info.x, 0.012, info.z);
+    c.root.updateMatrixWorld(true);
   }
 
   // Optional facing override toward another actor or prop (biased 3/4 toward camera)
@@ -827,68 +1568,80 @@ function frame(t) {
       }
       if (tx != null) {
         let dest = yawTo(info.x, info.z, tx, tz);
-        // Prevent characters turning completely backwards away from viewer (+Z)
         if (Math.abs(dest) > 2.2) dest = Math.sign(dest || 1) * 1.65;
-        info.ry = lerpAng(info.ry, dest, smooth(clamp(shotRelT / 0.38)));
+        info.ry = lerpAng(info.ry, dest, smooth(clamp(segRelT / 0.36)));
         c.root.rotation.y = info.ry;
         c.root.updateMatrixWorld(true);
       }
     }
   }
 
-  // Second pass: distance-synced locomotion, smooth IK pose blending, blink, lip sync, bubbles
+  // Second pass: locomotion, pose IK, holdProps, blinking on ALL moods, lip sync, bubbles, backlight halo
   for (const [id, c] of ACTORS.entries()) {
     const { pl, distNow, isMovingNow } = posMap.get(id);
     const locoClip = isMovingNow ? (pl.moveMode === 'run' ? 'run' : pl.moveMode === 'sneak' ? 'sneak_pose' : 'walk') : 'idle';
     const strideLen = locoClip === 'run' ? 2.4 : locoClip === 'sneak_pose' ? 0.9 : 1.35;
     const locoPhase = distNow / strideLen;
 
+    // Toggle chunky mitten-held prop
+    const activeHold = pl.holdProp || '';
+    for (const [hk, hm] of c.holdPropCache.entries()) {
+      hm.visible = (!diagActive && hk === activeHold);
+    }
+
     let ptTarget = null;
     if (pl.pointAt) {
       if (ACTORS.has(pl.pointAt)) ptTarget = headC(ACTORS.get(pl.pointAt));
-      else if (PROPS.has(pl.pointAt)) ptTarget = PROPS.get(pl.pointAt).obj.position.clone().add(V(0, 0.7, 0));
+      else if (PROPS.has(pl.pointAt)) ptTarget = PROPS.get(pl.pointAt).obj.position.clone().add(V(0, 0.55, 0));
     }
     let lookTarget = null;
     if (pl.faceAt && ACTORS.has(pl.faceAt)) lookTarget = headC(ACTORS.get(pl.faceAt));
+    else if (pl.faceAt && PROPS.has(pl.faceAt)) lookTarget = PROPS.get(pl.faceAt).obj.position.clone().add(V(0, 0.55, 0));
     else if (active.cam?.target && active.cam.target !== id && ACTORS.has(active.cam.target)) {
       lookTarget = headC(ACTORS.get(active.cam.target));
     }
 
-    const blendK = clamp(shotRelT / 0.28);
-    applySmoothPose(c, pl.pose, pl.prevPose, blendK, t, locoClip, locoPhase, ptTarget, lookTarget, shotRelT);
+    const blendK = clamp(segRelT / 0.26);
+    applySmoothPose(c, pl.pose, pl.prevPose, blendK, t, locoClip, locoPhase, ptTarget, lookTarget, segRelT, activeHold);
 
-    // Blink + lip sync
-    const blinkCycle = (t + c.phase * 1.9) % 3.7;
-    const isBlink = blinkCycle > 3.55;
+    // Blink unlocked on ALL moods (except closed-eye laugh/squint or while speaking)
+    const blinkPeriod = 3.3 + (c.phase % 0.8);
+    const blinkCycle = (t + c.phase * 1.9) % blinkPeriod;
+    const isBlink = blinkCycle > (blinkPeriod - 0.13);
     const speaking = isTalking(pl.lipSyncLine, t);
-    const mood = speaking ? (TALK_PAIR[pl.mood] || 'talk') : (isBlink && (pl.mood === 'calm' || pl.mood === 'listen') ? 'blinkm' : pl.mood);
+    const mood = speaking
+      ? (TALK_PAIR[pl.mood] || 'talk')
+      : (isBlink && pl.mood !== 'laugh' && pl.mood !== 'squint' ? (BLINK_PAIR[pl.mood] || 'blinkm') : pl.mood);
     setFace(c, mood);
 
-    // Reaction bubble pop-in spring
-    if (pl.bubble && BUBBLES[pl.bubble]) {
+    if (!diagActive && pl.bubble && BUBBLES[pl.bubble]) {
       const sp = BUBBLES[pl.bubble];
       const hc = headC(c);
-      const pop = Math.min(1.0, eout(clamp(shotRelT / 0.2)));
+      const pop = segRelT < 0.22 ? overshoot(segRelT / 0.22) : 1.0;
       sp.visible = true;
       sp.scale.setScalar(0.40 * pop);
-      sp.position.set(hc.x + 0.32, hc.y + 0.52 + 0.04 * Math.sin(t * 9 + c.phase), hc.z);
+      sp.position.set(hc.x + 0.34, hc.y + 0.56 + 0.035 * Math.sin(t * 9 + c.phase), hc.z);
     }
-    if (pl.glow) {
+    if (!diagActive && pl.glow) {
       const hc = headC(c);
-      GLOW_BURST.visible = true;
-      GLOW_BURST.position.set(hc.x, hc.y - 0.15, hc.z - 0.55);
-      GLOW_BURST.scale.setScalar(1.85 + 0.18 * Math.sin(t * 5));
+      BACK_HALO.visible = true;
+      BACK_HALO.position.set(hc.x, hc.y + 0.05, hc.z - 0.90);
+      BACK_HALO.scale.setScalar(1.42 + 0.14 * Math.sin(t * 4.5));
     }
   }
 
   ACTOR_LIST.forEach(c => SR.updateLimbs(c));
-  applyCamera(active, t);
+  applyCamera(active, t, smashShake, diagCenterWorld);
 
-  // Follow camera focus with crisp sun shadow frustum
+  // Tightened crisp shadow frustum (±10 close/mid, ±14 wide/crane/top_down)
   sun.target.position.copy(focus);
   sun.position.copy(focus).addScaledVector(SUNDIR, 55);
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -16; sc.right = sc.top = 16; sc.near = 2; sc.far = 120; sc.updateProjectionMatrix();
+  sc.left = sc.bottom = -shadowRadius;
+  sc.right = sc.top = shadowRadius;
+  sc.near = 2;
+  sc.far = 110;
+  sc.updateProjectionMatrix();
 
   post.bokeh.enabled = !!dofOn;
   if (dofOn) {
@@ -897,6 +1650,11 @@ function frame(t) {
   }
   U.uTime.value = t;
   post.render();
+
+  if (CAP_ON && outCanvas && outCtx) {
+    drawCaptions2D(outCtx, t);
+    return outCanvas.toDataURL('image/jpeg', 0.92);
+  }
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 

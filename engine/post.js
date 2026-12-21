@@ -4,12 +4,12 @@
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, DepthOfFieldEffect, SMAAEffect, SMAAPreset, Effect, BlendFunction } from 'postprocessing';
 
-export function makePost({ renderer, scene, camera, W, H, RAYS_GLSL }) {
+export function makePost({ renderer, scene, camera, W, H, RAYS_GLSL, dofScale = 0.75 }) {
   renderer.toneMapping = THREE.NoToneMapping;   // tone mapping happens in the grade effect (HDR buffer before it)
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.setSize(W, H);
   composer.addPass(new RenderPass(scene, camera));
-  const dofE = new DepthOfFieldEffect(camera, { focusDistance: 2, focusRange: 1, bokehScale: 3.5, resolutionScale: 0.75 });
+  const dofE = new DepthOfFieldEffect(camera, { focusDistance: 2, focusRange: 1, bokehScale: 3.5, resolutionScale: dofScale });
   const dofPass = new EffectPass(camera, dofE); dofPass.enabled = false; composer.addPass(dofPass);
   const bloomE = new BloomEffect({ mipmapBlur: true, intensity: 0.5, luminanceThreshold: 0.9, luminanceSmoothing: 0.25, radius: 0.6 });
   const U = new Map(Object.entries({ uTime: 0, uFade: 0, uExp: 1, uTeal: 0, uWarm: 0, uCon: 1, uSat: 1, uVig: 1, uLift: new THREE.Vector3(), uSun: new THREE.Vector2(0.5, 1.2), uRays: 0,

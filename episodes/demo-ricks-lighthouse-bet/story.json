@@ -10,6 +10,7 @@
       "details": ["buttons", "belt"],
       "hat": "cap",
       "hatCol": "#1e3a5f",
+      "holdProp": "lantern",
       "x": -1.4,
       "z": 0.2,
       "ry": 0.28
@@ -41,7 +42,8 @@
   "props": [
     {"id": "lantern_prop", "kind": "lantern", "world": "harbor_dock", "color": "#ffdf78", "x": -0.4, "z": -0.8, "scale": 1.15},
     {"id": "town_lantern", "kind": "lantern", "world": "town_street", "color": "#ffdf78", "x": 0.3, "z": -1.4, "scale": 1.25},
-    {"id": "cargo_crate", "kind": "crate", "world": "harbor_dock", "color": "#c97e38", "x": -3.1, "z": -2.2, "scale": 1.05}
+    {"id": "cargo_crate", "kind": "crate", "world": "harbor_dock", "color": "#c97e38", "x": -3.1, "z": -2.2, "scale": 1.05},
+    {"id": "dock_plank", "kind": "wood_plank", "world": "harbor_dock", "color": "#8b623f", "x": 2.4, "z": -2.4, "scale": 1.0}
   ],
   "shots": [
     {
@@ -50,10 +52,15 @@
       "mood": "day",
       "cam": {"preset": "establish_crane", "target": "hero", "toTarget": "doubter"},
       "cast": {
-        "hero": {"pose": "carry", "mood": "serious", "moveMode": "walk", "moveTo": [-0.6, -0.2], "faceAt": "lantern_prop"},
+        "hero": {"pose": "carry", "mood": "serious", "holdProp": "lantern", "moveMode": "walk", "moveTo": [-0.6, -0.2], "faceAt": "lantern_prop"},
         "doubter": {"pose": "laugh", "mood": "laugh", "faceAt": "hero"},
         "crowd1": {"pose": "laugh", "mood": "grin", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "cam": {"preset": "establish_crane", "target": "hero", "toTarget": "doubter"}},
+        {"atWord": "lantern", "cam": {"preset": "ecu_prop", "propTarget": "lantern_prop"}, "propAnims": {"lantern_prop": {"effect": "bob"}}},
+        {"atWord": "laughed", "cam": {"preset": "ecu_face", "target": "doubter"}, "cast": {"doubter": {"pose": "laugh", "mood": "laugh", "hop": true}}}
+      ]
     },
     {
       "lineId": "set",
@@ -61,10 +68,14 @@
       "mood": "golden",
       "cam": {"preset": "track_follow", "target": "hero"},
       "cast": {
-        "hero": {"pose": "carry", "mood": "calm", "moveMode": "walk", "moveTo": [1.8, 0.8], "faceAt": "doubter"},
+        "hero": {"pose": "carry", "mood": "calm", "holdProp": "lantern", "moveMode": "walk", "moveTo": [1.8, 0.8], "faceAt": "doubter"},
         "doubter": {"pose": "point", "mood": "smug", "faceAt": "hero", "pointAt": "hero"},
         "crowd1": {"pose": "idle", "mood": "smug", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "cam": {"preset": "track_follow", "target": "hero"}},
+        {"atWord": "ocean", "cam": {"preset": "ots_prop", "target": "hero", "propTarget": "cargo_crate"}}
+      ]
     },
     {
       "lineId": "esc1",
@@ -73,10 +84,14 @@
       "cam": {"preset": "ots_prop", "target": "hero", "propTarget": "town_lantern"},
       "propAnims": {"town_lantern": {"effect": "pop_in"}},
       "cast": {
-        "hero": {"pose": "point", "mood": "serious", "fromX": -2.0, "fromZ": 0.4, "moveMode": "walk", "moveTo": [-0.5, -0.6], "faceAt": "town_lantern", "pointAt": "town_lantern"},
+        "hero": {"pose": "point", "mood": "serious", "holdProp": "none", "fromX": -2.0, "fromZ": 0.4, "moveMode": "walk", "moveTo": [-0.5, -0.6], "faceAt": "town_lantern", "pointAt": "town_lantern"},
         "doubter": {"pose": "idle", "mood": "squint", "fromX": 2.4, "fromZ": 0.2, "moveMode": "stay", "faceAt": "hero"},
         "crowd1": {"pose": "shrug", "mood": "flat", "fromX": 3.4, "fromZ": -1.2, "moveMode": "stay", "faceAt": "town_lantern"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "flash": true, "cam": {"preset": "ots_prop", "target": "hero", "propTarget": "town_lantern"}},
+        {"atWord": "zero", "cam": {"preset": "low_dutch", "target": "hero"}}
+      ]
     },
     {
       "lineId": "mock",
@@ -87,7 +102,11 @@
         "hero": {"pose": "idle", "mood": "calm", "faceAt": "doubter"},
         "doubter": {"pose": "laugh", "mood": "smugt", "lipSyncLine": "mock", "bubble": "?", "faceAt": "hero"},
         "crowd1": {"pose": "laugh", "mood": "laugh", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "cam": {"preset": "whip_pan", "target": "hero", "toTarget": "doubter"}},
+        {"atWord": "genius", "cam": {"preset": "ecu_face", "target": "doubter"}, "cast": {"doubter": {"pose": "point", "mood": "laugh", "pointAt": "hero"}}}
+      ]
     },
     {
       "lineId": "reply",
@@ -98,7 +117,11 @@
         "hero": {"pose": "talk", "mood": "serious", "lipSyncLine": "reply", "faceAt": "doubter"},
         "doubter": {"pose": "shrug", "mood": "smug", "faceAt": "hero"},
         "crowd1": {"pose": "idle", "mood": "listen", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "cam": {"preset": "hero_low", "target": "hero"}},
+        {"atWord": "thick", "cam": {"preset": "ecu_face", "target": "hero"}, "cast": {"hero": {"pose": "hero", "mood": "smug"}}}
+      ]
     },
     {
       "lineId": "esc2",
@@ -109,53 +132,91 @@
         "hero": {"pose": "think", "mood": "calm", "fromX": -1.4, "fromZ": 0.1, "moveMode": "stay", "faceAt": "doubter"},
         "doubter": {"pose": "shrug", "mood": "smug", "fromX": 1.4, "fromZ": 0.0, "moveMode": "walk", "moveTo": [0.9, 0.2], "faceAt": "hero"},
         "crowd1": {"pose": "laugh", "mood": "grin", "fromX": 2.9, "fromZ": -1.4, "moveMode": "stay", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "flash": true, "cam": {"preset": "two_shot", "target": "hero", "toTarget": "doubter"}},
+        {"atWord": "nicknamed", "cam": {"preset": "ots_actor", "target": "doubter", "toTarget": "hero"}}
+      ]
     },
     {
       "lineId": "wait",
       "world": "harbor_dock",
       "mood": "storm",
+      "musicMood": "dropout",
       "cam": {"preset": "dolly_zoom", "target": "doubter"},
       "cast": {
         "hero": {"pose": "point", "mood": "wide", "faceAt": "lantern_prop", "pointAt": "lantern_prop"},
         "doubter": {"pose": "panic", "mood": "pale", "bubble": "!", "hop": true, "faceAt": "hero"},
         "crowd1": {"pose": "cower", "mood": "wide", "bubble": "!", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "shake": 0.10, "cam": {"preset": "dolly_zoom", "target": "doubter"}},
+        {"atWord": "rocks", "cam": {"preset": "low_dutch", "target": "hero"}, "shake": 0.12}
+      ]
     },
     {
       "lineId": "pivot",
       "world": "town_street",
       "mood": "night",
+      "musicMood": "reveal",
+      "diagram": {
+        "title": "TWO-POINT RANGE",
+        "subtitle": "Align 2 Lights = Safe Channel",
+        "style": "arrows",
+        "labels": ["DOCK POST", "INLAND LAMP", "SAFE LINE"],
+        "accent": "#facc15"
+      },
       "cam": {"preset": "orbit_reveal", "target": "hero"},
       "propAnims": {"town_lantern": {"effect": "bob"}},
       "cast": {
         "hero": {"pose": "talk", "mood": "serioust", "glow": true, "bubble": "i", "lipSyncLine": "pivot", "fromX": -0.6, "fromZ": -0.4, "moveMode": "stay", "faceAt": "town_lantern"},
         "doubter": {"pose": "lean_in", "mood": "wide", "fromX": 1.6, "fromZ": 0.1, "moveMode": "walk", "moveTo": [1.0, -0.3], "faceAt": "hero"},
         "crowd1": {"pose": "lean_in", "mood": "listen", "fromX": 2.7, "fromZ": -1.1, "moveMode": "stay", "faceAt": "town_lantern"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "cam": {"preset": "orbit_reveal", "target": "hero"}},
+        {"atWord": "angle", "flash": true, "cam": {"preset": "diagram_board"}}
+      ]
     },
     {
       "lineId": "analogy",
       "world": "town_street",
       "mood": "night",
+      "musicMood": "reveal",
+      "diagram": {
+        "title": "TUNNEL ANALOGY",
+        "subtitle": "Two Markers Show True Direction",
+        "style": "compare",
+        "labels": ["1 LIGHT: GUESS", "2 LIGHTS: STRAIGHT"],
+        "accent": "#38bdf8"
+      },
       "cam": {"preset": "dramatic_push", "target": "hero"},
       "propAnims": {"town_lantern": {"effect": "bob"}},
       "cast": {
         "hero": {"pose": "point", "mood": "serious", "pointAt": "town_lantern", "faceAt": "town_lantern"},
         "doubter": {"pose": "nod", "mood": "listen", "faceAt": "hero"},
         "crowd1": {"pose": "nod", "mood": "calm", "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "cam": {"preset": "diagram_board"}},
+        {"atWord": "finish", "cam": {"preset": "dramatic_push", "target": "hero"}}
+      ]
     },
     {
       "lineId": "end",
       "world": "harbor_dock",
       "mood": "golden",
+      "musicMood": "payoff",
       "cam": {"preset": "wide_pullback", "target": "hero", "toTarget": "doubter"},
       "cast": {
-        "hero": {"pose": "hero", "mood": "grin", "glow": true, "fromX": -0.8, "fromZ": 0.2, "moveMode": "stay", "faceAt": "doubter"},
+        "hero": {"pose": "hero", "mood": "grin", "holdProp": "lantern", "glow": true, "fromX": -0.8, "fromZ": 0.2, "moveMode": "stay", "faceAt": "doubter"},
         "doubter": {"pose": "salute", "mood": "wide", "hop": true, "bubble": "*", "fromX": 1.2, "fromZ": 0.2, "moveMode": "stay", "faceAt": "hero"},
         "crowd1": {"pose": "cheer", "mood": "laugh", "fromX": 2.8, "fromZ": -1.0, "moveMode": "run", "moveTo": [2.2, 0.2], "faceAt": "hero"}
-      }
+      },
+      "beats": [
+        {"atFrac": 0.0, "flash": true, "cam": {"preset": "top_down", "propTarget": "lantern_prop"}},
+        {"atWord": "nobody", "cam": {"preset": "wide_pullback", "target": "hero", "toTarget": "doubter"}}
+      ]
     }
   ]
 }
