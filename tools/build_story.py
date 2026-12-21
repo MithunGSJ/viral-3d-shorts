@@ -86,17 +86,16 @@ def _loop_stereo_bed(seg, target_n: int, xfade_n: int, np):
     pos = 0
     first = True
     while pos < target_n:
-        take = min(seg_n, target_n - pos)
-        chunk = seg[:, :take].copy()
-        if not first and xf > 0 and take > xf and pos >= xf:
+        if not first and xf > 0 and pos >= xf:
             w = np.linspace(0.0, 1.0, xf)
-            out[:, pos - xf: pos] = out[:, pos - xf: pos] * (1.0 - w[None, :]) + chunk[:, :xf] * w[None, :]
+            out[:, pos - xf: pos] = out[:, pos - xf: pos] * (1.0 - w[None, :]) + seg[:, :xf] * w[None, :]
             rem = min(seg_n - xf, target_n - pos)
             if rem > 0:
-                out[:, pos: pos + rem] = chunk[:, xf: xf + rem]
+                out[:, pos: pos + rem] = seg[:, xf: xf + rem]
             pos += rem
         else:
-            out[:, pos: pos + take] = chunk
+            take = min(seg_n, target_n - pos)
+            out[:, pos: pos + take] = seg[:, :take]
             pos += take
         first = False
     return out
