@@ -338,6 +338,7 @@ def _synth_gemini_audio(
     model: str,
     api_key: str,
 ) -> tuple[bytes, list[dict]]:
+    import concurrent.futures
     from google import genai
 
     client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
@@ -381,16 +382,25 @@ def _synth_gemini_audio(
             else [{"voice": try_voice}]
         )
         try:
-            interaction = client.interactions.create(
-                model=model,
-                input=[{"type": "user_input", "content": content_items}],
-                response_format={"type": "audio"},
-                generation_config={"speech_config": cur_cfg},
-            )
+            call_t0 = time.time()
+            print(f"[tts_gemini] attempt {attempt}/4 calling {model} (voice={try_voice}, turns={len(content_items)})...", flush=True)
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            try:
+                fut = pool.submit(
+                    client.interactions.create,
+                    model=model,
+                    input=[{"type": "user_input", "content": content_items}],
+                    response_format={"type": "audio"},
+                    generation_config={"speech_config": cur_cfg},
+                )
+                interaction = fut.result(timeout=95.0)
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
             audio_b64 = interaction.output_audio.data
             if not audio_b64:
                 raise RuntimeError("Empty output_audio.data from Gemini TTS")
             wav_bytes = base64.b64decode(audio_b64)
+            print(f"[tts_gemini] received {len(wav_bytes)} bytes in {time.time() - call_t0:.1f}s", flush=True)
             if wav_bytes[:4] != b"RIFF":
                 # Wrap raw 24kHz mono 16-bit PCM defensively
                 buf = io.BytesIO()
@@ -417,7 +427,7 @@ def _transcribe_words(wav_bytes: bytes) -> list[tuple[str, float, float]]:
     from faster_whisper import WhisperModel
 
     arr = _wav_bytes_to_16k_float32(wav_bytes)
-    model = WhisperModel("base.en", device="cpu", compute_type="int8")
+    model = WhisperModel("base.en", device="cpu", compute_type="int8", cpu_threads=2)
     segments, _ = model.transcribe(arr, word_timestamps=True, beam_size=3, vad_filter=False)
     out: list[tuple[str, float, float]] = []
     for seg in segments:
