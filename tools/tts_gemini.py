@@ -331,6 +331,81 @@ def _trim_outer_silence(raw_bytes: bytes, threshold_db: float = -44.0, keep_pad_
     return buf.getvalue(), i0 / float(sr)
 
 
+def _tighten_long_pauses(
+    raw_bytes: bytes,
+    max_pause_s: float = 0.40,
+    keep_pad_s: float = 0.08,
+    threshold_db: float = -39.0,
+) -> tuple[bytes, float]:
+    """Gently cap overly long dead-air gaps (>max_pause_s) while keeping natural breaths & tails.
+
+    Never touches intra-word speech or micro-pauses (<=max_pause_s). Uses a 20ms crossfade
+    strictly inside the quiet floor so joins are 100% click-free.
+    """
+    import numpy as np
+
+    with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+        sr = wf.getframerate()
+        ch = wf.getnchannels()
+        sw = wf.getsampwidth()
+        frames = wf.readframes(wf.getnframes())
+    if sw != 2 or ch != 1:
+        return raw_bytes, 0.0
+    arr = np.frombuffer(frames, dtype=np.int16).astype(np.float32)
+    win = max(1, int(sr * 0.01))
+    n_win = len(arr) // win
+    if n_win < 20:
+        return raw_bytes, 0.0
+    rms = np.sqrt(np.mean(arr[: n_win * win].reshape(n_win, win) ** 2, axis=1)) / 32768.0
+    thresh = 10.0 ** (threshold_db / 20.0)
+    is_quiet = rms < thresh
+
+    max_keep = int(sr * max_pause_s)
+    pad = int(sr * keep_pad_s)
+    xf = min(int(sr * 0.02), max_keep // 4)
+    chunks: list[np.ndarray] = []
+    pos = 0
+    saved = 0
+    wi = 0
+    while wi < n_win:
+        if not is_quiet[wi]:
+            wi += 1
+            continue
+        wj = wi
+        while wj < n_win and is_quiet[wj]:
+            wj += 1
+        s0 = wi * win
+        s1 = wj * win
+        # Keep natural pauses (only tighten silence clearly longer than max_pause_s + 0.06s)
+        if wi > 0 and wj < n_win and (s1 - s0) > max_keep + int(sr * 0.06):
+            left_end = s0 + min(pad + (max_keep - 2 * pad) // 2, (s1 - s0) // 2)
+            right_start = s1 - min(pad + (max_keep - 2 * pad) // 2, (s1 - s0) // 2)
+            if right_start - left_end > xf * 2:
+                seg_a = arr[pos:left_end].copy()
+                seg_b_head = arr[right_start : right_start + xf].copy()
+                if len(seg_a) >= xf and len(seg_b_head) == xf:
+                    w_fade = np.linspace(0.0, 1.0, xf, dtype=np.float32)
+                    seg_a[-xf:] = seg_a[-xf:] * (1.0 - w_fade) + seg_b_head * w_fade
+                    chunks.append(seg_a)
+                    pos = right_start + xf
+                else:
+                    chunks.append(arr[pos:left_end])
+                    pos = right_start
+                saved += (right_start - left_end)
+        wi = wj
+    chunks.append(arr[pos:])
+    if saved <= 0:
+        return raw_bytes, 0.0
+    out_arr = np.clip(np.concatenate(chunks), -32768, 32767).astype(np.int16)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(sr)
+        out.writeframes(out_arr.tobytes())
+    return buf.getvalue(), saved / float(sr)
+
+
 def _synth_gemini_audio(
     raw_lines: list[dict],
     voice: str,
@@ -451,6 +526,9 @@ def build_voice_gemini(
     print(f"[tts_gemini] Synthesizing {len(raw_lines)} lines in ONE cohesive take ({model}, voice={voice}, single_narrator={single_narrator})...", flush=True)
     raw_wav, raw_lines = _synth_gemini_audio(raw_lines, voice, single_narrator, model, key)
     trimmed_wav, _lead_cut = _trim_outer_silence(raw_wav, threshold_db=-44.0, keep_pad_s=0.06)
+    trimmed_wav, paused_cut = _tighten_long_pauses(trimmed_wav, max_pause_s=0.40, keep_pad_s=0.08, threshold_db=-39.0)
+    if paused_cut > 0.05:
+        print(f"[tts_gemini] Tightened {paused_cut:.2f}s of excess inter-turn dead air (kept <=0.40s natural breaths)", flush=True)
 
     # Save 44.1kHz mono 16-bit WAV (lossless for fit.py!) + voice_raw.mp3 (legacy compat)
     tmp_in = Path("_gemini_tts_tmp.wav")
