@@ -27,20 +27,21 @@ from pathlib import Path
 
 import edge_tts
 
-DEFAULT_VOICE = os.environ.get("FREE_TTS_VOICE", "en-US-AndrewMultilingualNeural")
-DEFAULT_RATE = os.environ.get("FREE_TTS_RATE", "+10%")
-BACKUP_VOICES = ["en-US-BrianNeural", "en-US-GuyNeural", "en-US-ChristopherNeural"]
+DEFAULT_VOICE = os.environ.get("FREE_TTS_VOICE", "en-US-ChristopherNeural")
+DEFAULT_RATE = os.environ.get("FREE_TTS_RATE", "+0%")
+BACKUP_VOICES = ["en-US-GuyNeural", "en-US-BrianNeural", "en-US-EricNeural"]
 SPEAKER_PRESETS: dict[str, dict[str, str]] = {
-    "narrator": {"voice": "en-US-AndrewMultilingualNeural", "pitch": "+0Hz", "rate": "+10%"},
-    "doubter": {"voice": "en-US-BrianNeural", "pitch": "-4Hz", "rate": "+12%"},
-    "hero": {"voice": "en-US-GuyNeural", "pitch": "+2Hz", "rate": "+8%"},
+    "narrator": {"voice": "en-US-ChristopherNeural", "pitch": "-2Hz", "rate": "-2%"},
+    "doubter": {"voice": "en-US-BrianNeural", "pitch": "-4Hz", "rate": "+0%"},
+    "hero": {"voice": "en-US-GuyNeural", "pitch": "+0Hz", "rate": "-4%"},
 }
+# Trim ONLY outer leading/trailing dead air — NEVER shred natural internal comma/ellipsis pauses!
 SILENCE_REMOVE_FILTER = (
-    "silenceremove=start_periods=1:start_threshold=-42dB:start_duration=0.05"
-    ":stop_periods=-1:stop_threshold=-42dB:stop_duration=0.08"
+    "silenceremove=start_periods=1:start_threshold=-42dB:start_duration=0.05,"
+    "areverse,silenceremove=start_periods=1:start_threshold=-42dB:start_duration=0.08,areverse"
 )
-LEAD_SECONDS = 0.25
-LINE_GAP_SECONDS = 0.10
+LEAD_SECONDS = 0.16
+LINE_GAP_SECONDS = 0.24
 TAIL_SECONDS = 0.45
 
 RATE_RE = re.compile(r"^[+-]\d+%$")
@@ -122,7 +123,7 @@ def resolve_line_voice(
         pitch = normalize_pitch(explicit_pitch or preset["pitch"], "+0Hz")
         return speaker, voice, rate, pitch
 
-    return speaker, default_voice, normalize_rate(default_rate, "+10%"), "+0Hz"
+    return speaker, default_voice, normalize_rate(default_rate, "+0%"), "+0Hz"
 
 
 def align_words_to_boundaries(
@@ -189,7 +190,7 @@ async def synth_line(
 ) -> list[tuple[str, float]]:
     """Synthesize a single line and collect (word, offset_seconds) boundaries with retries."""
     last_exc: Exception | None = None
-    safe_rate = normalize_rate(rate, "+10%")
+    safe_rate = normalize_rate(rate, "+0%")
     safe_pitch = normalize_pitch(pitch, "+0Hz")
     candidates = [voice, voice] + [v for v in BACKUP_VOICES if v != voice]
     for attempt in range(1, retries + 1):

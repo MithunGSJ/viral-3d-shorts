@@ -554,9 +554,11 @@ def generate_story_audio(
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build a complete RicksClips3000-style Director v2 story Short")
     ap.add_argument("--episode", required=True, help="Folder name inside episodes/")
-    ap.add_argument("--voice", default="en-US-AndrewMultilingualNeural")
-    ap.add_argument("--rate", default="+10%", help="Crisp storytelling voice rate")
-    ap.add_argument("--target", type=float, default=0.0, help="Target duration (0 = auto ~3.45 wps)")
+    ap.add_argument("--tts-engine", default="auto", choices=["auto", "gemini", "edge"], help="Narrator engine (auto prefers gemini-3.8-flash-tts when GEMINI_API_KEY is set)")
+    ap.add_argument("--tts-voice", default="Algenib", help="Gemini TTS narrator voice (Algenib | Charon | Schedar)")
+    ap.add_argument("--voice", default="en-US-ChristopherNeural", help="Fallback edge-tts voice")
+    ap.add_argument("--rate", default="+0%", help="Fallback edge-tts storytelling rate (calm ~165-175 WPM)")
+    ap.add_argument("--target", type=float, default=0.0, help="Target duration (0 = auto ~2.85 wps / ~170 WPM)")
     ap.add_argument("--cap-y", type=float, default=0.68, help="Safe-zone vertical position (legacy captions fallback)")
     ap.add_argument("--width", type=int, default=1080)
     ap.add_argument("--height", type=int, default=1920)
@@ -564,7 +566,7 @@ def main() -> None:
     ap.add_argument("--stills", nargs="*", type=float, default=None)
     ap.add_argument("--preview-caps", action="store_true", help="Include baked captions in --stills previews")
     ap.add_argument("--legacy-caps", action="store_true", help="Use legacy Pillow captions.py + overlay.mov re-encode")
-    ap.add_argument("--no-multi-voice", action="store_true", help="Disable per-speaker multi-voice edge-tts acting")
+    ap.add_argument("--no-multi-voice", action="store_true", help="Use single commanding narrator voice (recommended for storytelling)")
     ap.add_argument("--music", default="soft", choices=["soft", "none"], help="Background music mode (soft airy bed or none)")
     ap.add_argument("--drive-dir", default="")
     ap.add_argument("--export-only", action="store_true")
@@ -592,17 +594,22 @@ def main() -> None:
     lines_raw = script_data.get("lines") or []
     reveal_id = _detect_reveal_line_id(lines_raw, story.get("shots") or [])
     multi_voice = not args.no_multi_voice
+    has_gemini_key = bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip())
+    want_engine = args.tts_engine
+    use_gemini = (want_engine == "gemini") or (want_engine == "auto" and has_gemini_key)
+    eff_engine = "gemini" if use_gemini else "edge"
 
     voice_sig = {
         "script_sha": hashlib.sha256(script_file.read_bytes()).hexdigest(),
-        "voice": args.voice,
+        "tts_engine": eff_engine,
+        "tts_voice": args.tts_voice if use_gemini else args.voice,
         "rate": args.rate,
         "target": args.target,
-        "gap": 0.36,
+        "gap": 0.48,
         "story_mode": True,
         "multi_voice": multi_voice,
         "reveal_id": reveal_id,
-        "trim_filter": "silenceremove_v2",
+        "trim_filter": "outer_only_v3",
     }
     cache_hit = False
     if voice_file.exists() and timing_file.exists() and meta_file.exists():
@@ -612,27 +619,61 @@ def main() -> None:
             cache_hit = False
 
     if cache_hit:
-        print("Reusing cached voice.wav and timing.json", flush=True)
+        print(f"Reusing cached voice.wav and timing.json (engine={eff_engine})", flush=True)
     else:
-        tts_cmd = [
-            sys.executable, str(TOOLS_DIR / "tts_free.py"),
-            "--script", "script.json", "--voice", args.voice, "--rate", args.rate,
-        ]
-        if multi_voice:
-            tts_cmd.append("--multi-voice")
-        run_step(tts_cmd, cwd=ep_dir)
+        used_gemini = False
+        if use_gemini:
+            try:
+                g_cmd = [
+                    sys.executable, str(TOOLS_DIR / "tts_gemini.py"),
+                    "--script", "script.json",
+                    "--voice", args.tts_voice,
+                ]
+                if multi_voice:
+                    g_cmd.append("--multi-speaker")
+                run_step(g_cmd, cwd=ep_dir)
+                used_gemini = True
+            except Exception as exc:
+                if want_engine == "gemini":
+                    raise
+                print(f"[build_story] Gemini TTS unavailable ({str(exc)[:160]}); falling back to edge-tts...", flush=True)
+
+        if not used_gemini:
+            tts_cmd = [
+                sys.executable, str(TOOLS_DIR / "tts_free.py"),
+                "--script", "script.json", "--voice", args.voice, "--rate", args.rate,
+            ]
+            if multi_voice:
+                tts_cmd.append("--multi-voice")
+            run_step(tts_cmd, cwd=ep_dir)
 
         raw_timing = json.loads((ep_dir / "timing_raw.json").read_text(encoding="utf-8"))
         raw_dur = float(raw_timing["duration"])
         total_words = sum(len(str(l.get("vo", "")).split()) for l in lines_raw)
-        desired_dur = total_words / 3.45 + 0.62
-        target = args.target if args.target > 0 else min(58.0, max(18.0, min(raw_dur, desired_dur)))
+        # Engaged documentary Shorts pace: ~165-178 WPM (2.75-2.96 wps) — NEVER rushed 227 WPM!
+        raw_wpm = total_words / max(raw_dur, 0.1) * 60.0
+        if args.target > 0:
+            target = args.target
+            fit_min, fit_max = 0.90, 1.15
+        elif used_gemini:
+            if 158.0 <= raw_wpm <= 186.0:
+                target = raw_dur
+            elif raw_wpm < 158.0:
+                target = total_words / 2.75 + 0.45
+            else:
+                target = total_words / 2.95 + 0.45
+            fit_min, fit_max = 0.92, 1.18
+        else:
+            desired_dur = total_words / 2.85 + 0.95
+            target = min(70.0, max(20.0, desired_dur))
+            fit_min, fit_max = 0.90, 1.08
 
         fit_cmd = [
             sys.executable, str(TOOLS_DIR / "fit.py"),
             "--target", f"{target:.2f}",
-            "--max", "1.22",
-            "--gap", "0.36",
+            "--min", f"{fit_min:.2f}",
+            "--max", f"{fit_max:.2f}",
+            "--gap", "0.48",
             "--story-mode",
             "--no-end-gap",
         ]
@@ -641,6 +682,7 @@ def main() -> None:
         run_step(fit_cmd, cwd=ep_dir)
 
         meta_file.parent.mkdir(parents=True, exist_ok=True)
+        voice_sig["tts_engine"] = "gemini" if used_gemini else "edge"
         meta_file.write_text(json.dumps(voice_sig, indent=2), encoding="utf-8")
 
     timing = json.loads(timing_file.read_text(encoding="utf-8"))
@@ -686,6 +728,15 @@ def main() -> None:
     music_wav = ep_dir / "out" / "story_bed.wav"
     generate_story_audio(music_wav, dur + 0.3, story, timing, music_mode=args.music, voice_wav=voice_file)
 
+    # Warm broadcast VO chain for authoritative close-mic narration on phone speakers
+    vo_chain = (
+        "highpass=f=75,"
+        "equalizer=f=170:t=q:w=0.9:g=2.4,"
+        "equalizer=f=380:t=q:w=1.2:g=-1.8,"
+        "equalizer=f=3200:t=q:w=1.0:g=2.0,"
+        "acompressor=threshold=-20dB:ratio=2.8:attack=12:release=140:makeup=2.5dB,"
+        "aresample=48000,pan=stereo|c0=c0|c1=c0"
+    )
     if use_baked_caps:
         run_step(
             [
@@ -694,7 +745,7 @@ def main() -> None:
                 "-i", str(voice_file),
                 "-i", str(music_wav),
                 "-filter_complex",
-                "[1:a]aresample=48000,pan=stereo|c0=c0|c1=c0[v];"
+                f"[1:a]{vo_chain}[v];"
                 "[2:a]aresample=48000[bg];"
                 "[v][bg]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=9[a]",
                 "-map", "0:v:0", "-map", "[a]",
@@ -714,7 +765,7 @@ def main() -> None:
                 "-i", str(music_wav),
                 "-filter_complex",
                 "[0:v][1:v]overlay=0:0:shortest=1[v];"
-                "[2:a]aresample=48000,pan=stereo|c0=c0|c1=c0[vmix];"
+                f"[2:a]{vo_chain}[vmix];"
                 "[3:a]aresample=48000[bg];"
                 "[vmix][bg]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=9[a]",
                 "-map", "[v]", "-map", "[a]",

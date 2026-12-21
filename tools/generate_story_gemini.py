@@ -165,9 +165,9 @@ VALID_SFX_KINDS = (
     "gasp",
 )
 SPEAKER_VOICE_MAP = {
-    "narrator": {"voice": "en-US-AndrewMultilingualNeural", "pitch": "+0Hz", "rate": "+10%"},
-    "doubter": {"voice": "en-US-BrianNeural", "pitch": "-4Hz", "rate": "+12%"},
-    "hero": {"voice": "en-US-GuyNeural", "pitch": "+2Hz", "rate": "+8%"},
+    "narrator": {"voice": "en-US-ChristopherNeural", "pitch": "-2Hz", "rate": "-2%"},
+    "doubter": {"voice": "en-US-BrianNeural", "pitch": "-4Hz", "rate": "+0%"},
+    "hero": {"voice": "en-US-GuyNeural", "pitch": "+0Hz", "rate": "-4%"},
 }
 
 # Literal aliases for strict Pydantic schemas (no Optional / no default values)
@@ -837,19 +837,26 @@ def generate_story(
     prompt = (
         "You are writing and directing a 9/10 viral 9:16 3D Animated Short in the style of @RicksClips3000.\n"
         f"{topic_line}\n\n"
-        "TIGHT VIRAL SCRIPT FORMULA (44-52s, ~155-185 total spoken words, 9-10 lines):\n"
+        "TIGHT VIRAL NARRATION FORMULA (50-60s at ~165-175 WPM, ~145-165 total spoken words, 9-10 lines):\n"
+        "VOICE & STORYTELLING STYLE (critical — sound like a gripping storyteller, NOT a plot summary!):\n"
+        "- Write in **present tense** for immediacy ('It's 1938...', 'The foreman slams...', 'By midnight, the box drops...'), with crisp lean verbs and contractions.\n"
+        "- NO stacked adjectives or literary blurb prose (write 'a wooden crate', NOT 'a sun-baked crate'; 'noon in the desert yard', NOT 'under the brutal desert rail yard noon').\n"
+        "- Include 1 dry ironic contrast pair (like 'Luckily... / Unluckily...' or claim-vs-reality) and 1 direct viewer analogy ('Ever notice...?' / 'Picture holding...').\n"
+        "- **EXACT title-to-prop consistency:** The main object in `title` MUST be the exact same object named in `hook`/`esc1`/`pivot` and spawned in `props[]` (never title it 'Iron Roof' if the script says 'crate'!).\n\n"
+        "LINE-BY-LINE ARC:\n"
         "1. Line 1 (`hook`, speaker='narrator', <=14 words): Open mid-action with a shocking paradox stated as plain fact. NO intro, NO 'Hey guys', NO question.\n"
-        "2. Lines 2-3 (`set`, `esc1`, speaker='narrator'): Vivid setting + named hero + explicit STAKES/BET (e.g. a wager, prize, or wallet put on the line!) + concrete odd physical action using ONLY props you spawn.\n"
-        "3. Line 4 (`mock`, speaker='doubter'): Direct spoken sarcastic taunt ONLY (NO 'The foreman roared,' wrapper — the doubter voice speaks directly!).\n"
-        "4. Line 5 (`reply`, speaker='hero'): Direct short deadpan spoken reply ONLY (NO 'Sal said,' wrapper — the hero voice speaks directly!).\n"
+        "2. Lines 2-3 (`set`, `esc1`, speaker='narrator'): Vivid setting + named hero + explicit STAKES/BET (wager, prize, or wallet on the line) + odd physical action using ONLY props you spawn.\n"
+        "3. Line 4 (`mock`, speaker='doubter'): Short direct spoken taunt ONLY (NO 'The foreman roared,' wrapper).\n"
+        "4. Line 5 (`reply`, speaker='hero'): Short deadpan spoken reply ONLY (NO 'Sal said,' wrapper).\n"
         "5. Line 6 (`esc2`, speaker='narrator'): Early signs look like the hero failed; tension climbs (`music_mood='tension'`).\n"
-        "6. Line 7 (`wait`, speaker='narrator'): Sharp reversal/mystery beat ('Wait... why did...?'), `music_mood='dropout'`.\n"
-        "7. Line 8 (`pivot`, speaker='narrator'): Starts with 'You see,' — reveal the TRUE mechanism clearly (`music_mood='reveal'`). ZERO retcons! Never claim it was a different material than setup!\n"
-        "8. Line 9 (`analogy`, speaker='narrator'): One scientifically ACCURATE everyday visual analogy shown on a diagram board or prop comparison (`music_mood='reveal'`).\n"
-        "9. Line 10 (`end`, speaker='narrator'): Short ironic payoff collecting the bet/stakes set up earlier, echoing the hook's image/phrase to LOOP seamlessly back to frame 1! NO 'subscribe/follow'.\n\n"
+        "6. Line 7 (`wait`, speaker='narrator'): Sharp mystery reversal starting with 'Wait...' (`music_mood='dropout'`).\n"
+        "7. Line 8 (`pivot`, speaker='narrator'): Starts with 'You see,' — reveal the TRUE mechanism clearly (`music_mood='reveal'`). ZERO retcons!\n"
+        "8. Line 9 (`analogy`, speaker='narrator'): One scientifically ACCURATE everyday second-person analogy shown on a diagram board or prop comparison (`music_mood='reveal'`).\n"
+        "9. Line 10 (`end`, speaker='narrator'): Short ironic payoff collecting the bet set up earlier, echoing the hook to LOOP seamlessly back to frame 1! NO 'subscribe/follow'.\n\n"
         "STRICT QUALITY RULES:\n"
         "- ZERO retcons or science contradictions (every detail in `pivot`/`analogy` MUST match `hook`/`esc1`/`esc2` physically!).\n"
         "- ZERO repeated adjectives/long words inside the same line (never repeat 'blistering... blistering').\n"
+        "- For `diagram.style='compare'`, put strictly **2 short labels** (left box vs right box, <=14 chars each) — never a 3rd dangling label.\n"
         "- ONLY mention objects that you actually spawn from the renderable prop list below (3-8 props):\n"
         f"  PROPS: {props_csv}\n"
         "- Give characters chunky `hold_prop` items (e.g., paintbrush, hammer, teapot, cup, wallet, lantern, book) when acting!\n\n"
@@ -898,7 +905,7 @@ def generate_story(
                 "words": wc,
                 "props": len(story_obj["props"]),
                 "beats": n_beats,
-                "est_seconds": round(wc / 3.45, 1),
+                "est_seconds": round(wc / 2.85, 1),
             }
         except Exception as exc:
             last_err = exc
