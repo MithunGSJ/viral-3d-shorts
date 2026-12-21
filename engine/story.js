@@ -1512,6 +1512,7 @@ function frame(t) {
     let curCoatCol = baseCoatColor.clone();
     let curCoreCol = baseCoreColor.clone();
     let curCoatOp = baseCoatOpacity;
+    let hasCoatOverride = false;
     let curSY = 1.0, curSX = 1.0, curSZ = 1.0;
     let curPuddle = 0.0;
     let vis = spec.visible !== false;
@@ -1546,16 +1547,19 @@ function frame(t) {
           curCoatCol.lerp(tgtC, ck);
           if (coatMats.length && pa.coatOpacity == null) {
             curCoatOp = lerp(curCoatOp, 0.90, ck);
+            hasCoatOverride = true;
           }
         }
         if (pa.coatColorTo) {
           curCoatCol.lerp(new THREE.Color(pa.coatColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
+          hasCoatOverride = true;
         }
         if (pa.innerColorTo) {
           curCoreCol.lerp(new THREE.Color(pa.innerColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
         }
         if (typeof pa.coatOpacity === 'number') {
           curCoatOp = lerp(curCoatOp, clamp(pa.coatOpacity, 0, 1), isCur ? eio(clamp(segRelT / 0.7)) : 1.0);
+          hasCoatOverride = true;
         }
         if (Array.isArray(pa.scaleY)) curSY = lerp(pa.scaleY[0], pa.scaleY[1], k);
         else if (typeof pa.scaleY === 'number') curSY = lerp(curSY, pa.scaleY, k);
@@ -1617,8 +1621,8 @@ function frame(t) {
         return;
       } else if (slamU < 0.46) {
         const dropK = Math.pow((slamU - 0.34) / 0.12, 2);
-        py += lerp(0.95, 0.0, dropK);
-        sPopY = lerp(1.18, 0.92, dropK);
+        py += lerp(0.56, 0.0, dropK);
+        sPopY = lerp(1.14, 0.92, dropK);
         sPopX = sPopZ = 1.0 / Math.sqrt(sPopY);
       } else {
         const age = t - (slamStartT + 0.46 * Math.max(0.6, slamDur));
@@ -1659,7 +1663,8 @@ function frame(t) {
       }
       spawnBurstOrRubble(px, Math.max(0.32, py + 0.42 * baseS * curSY), pz, smashAge, smashCol, 10);
     } else if (coatNode && (coatNode.isMesh || coatNode.isGroup)) {
-      coatNode.visible = true;
+      // Only reveal charcoal outerCoat on ice_block when explicitly painted/coated (keeps ice bright & crystalline!)
+      coatNode.visible = hasCoatOverride && curCoatOp > 0.05;
     }
 
     py = Math.max(0, py);
