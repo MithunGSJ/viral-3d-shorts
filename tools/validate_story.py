@@ -147,7 +147,8 @@ VALID_SFX_KINDS = {
     "pour",
     "gasp",
 }
-VALID_PROP_EFFECTS = {"none", "bob", "spin", "shake", "pop_in", "melt", "steam", "smash"}
+VALID_PROP_EFFECTS = {"none", "bob", "spin", "shake", "pop_in", "melt", "steam", "smash", "slam"}
+VALID_ACTIONS = {"none", "slam_onto", "paint_stroke", "pick_up", "drop"}
 STOPWORDS = {
     "there", "their", "about", "which", "would", "could", "should", "where",
     "while", "after", "before", "under", "through", "between", "straight",
@@ -195,6 +196,8 @@ def _validate_cast_map(cast_map: dict, label: str, cast_ids: set[str]) -> None:
             raise SystemExit(f"{label} actor {cid} invalid moveMode: {a['moveMode']}")
         if a.get("holdProp") and a["holdProp"] != "none" and a["holdProp"] not in VALID_PROPS:
             raise SystemExit(f"{label} actor {cid} invalid holdProp: {a['holdProp']}")
+        if a.get("action") and a["action"] not in VALID_ACTIONS:
+            raise SystemExit(f"{label} actor {cid} invalid action: {a['action']}")
         if a.get("moveTo"):
             mx, mz = a["moveTo"]
             if not (-5.5 <= mx <= 5.5 and -6.0 <= mz <= 6.0):
@@ -283,6 +286,8 @@ def main() -> None:
             raise SystemExit(f"Invalid prop kind: {p.get('kind')}")
         if p.get("world") and p["world"] not in VALID_WORLDS:
             raise SystemExit(f"Invalid prop world: {p.get('world')}")
+        if p.get("onProp") and p["onProp"] == p["id"]:
+            raise SystemExit(f"Prop {p['id']} cannot stack onProp itself")
         prop_ids.add(p["id"])
 
     shots = st.get("shots", [])

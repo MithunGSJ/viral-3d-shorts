@@ -327,7 +327,8 @@ BeatHoldPropLit = Literal[
     "coal_pile",
     "wood_plank",
 ]
-PropEffectLit = Literal["none", "bob", "spin", "shake", "pop_in", "melt", "steam", "smash"]
+PropEffectLit = Literal["none", "bob", "spin", "shake", "pop_in", "melt", "steam", "smash", "slam"]
+ActionLit = Literal["none", "slam_onto", "paint_stroke", "pick_up", "drop"]
 SfxLit = Literal[
     "whoosh",
     "pop",
@@ -397,6 +398,7 @@ class StoryPropSpec(BaseModel):
     x: float
     z: float
     scale: float
+    on_prop: str = Field(description="Optional support prop id (e.g. 'bet_barrel') to stack this prop ON TOP of, or empty string")
 
 
 class ShotActorAction(BaseModel):
@@ -408,6 +410,8 @@ class ShotActorAction(BaseModel):
     move_to_z: float
     face_at: str = Field(description="Actor id or prop id to face, or empty string")
     point_at: str = Field(description="Actor id or prop id to point at, or empty string")
+    action: ActionLit = Field(description="Physical verb choreography: none, slam_onto, paint_stroke, pick_up, or drop")
+    action_target: str = Field(description="Target prop id for action (e.g. bet_barrel for slam_onto, black_crate for paint_stroke, bet_coins for pick_up), or empty string")
     hold_prop: BeatHoldPropLit = Field(description="Keep existing, 'none' to drop, or prop kind to hold")
     lip_sync: bool
     bubble: Literal["none", "!", "?", "*", "i"]
@@ -647,17 +651,19 @@ def build_story_files(
         if pid in prop_ids:
             pid = f"{pid}_{i}"
         prop_ids.add(pid)
-        props_out.append(
-            {
-                "id": pid,
-                "kind": p.kind if p.kind in VALID_PROPS else "crate",
-                "world": p.world if p.world in VALID_WORLDS else primary_world,
-                "color": gbg.normalize_hex(p.color, "#d98a38"),
-                "x": round(clamp(p.x, -4.2, 4.2), 2),
-                "z": round(clamp(p.z, -4.5, 2.2), 2),
-                "scale": round(clamp(p.scale, 0.55, 1.8), 2),
-            }
-        )
+        prop_entry: dict = {
+            "id": pid,
+            "kind": p.kind if p.kind in VALID_PROPS else "crate",
+            "world": p.world if p.world in VALID_WORLDS else primary_world,
+            "color": gbg.normalize_hex(p.color, "#d98a38"),
+            "x": round(clamp(p.x, -4.2, 4.2), 2),
+            "z": round(clamp(p.z, -4.5, 2.2), 2),
+            "scale": round(clamp(p.scale, 0.55, 1.8), 2),
+        }
+        on_p = (p.on_prop or "").strip()
+        if on_p and on_p != pid:
+            prop_entry["onProp"] = on_p
+        props_out.append(prop_entry)
 
     shots_by_line = {s.line_id: s for s in bundle.shots if s.line_id in valid_set}
     shots_out: list[dict] = []
@@ -701,6 +707,10 @@ def build_story_files(
                 ad["faceAt"] = ac.face_at
             if ac and (ac.point_at in cast_ids or ac.point_at in prop_ids):
                 ad["pointAt"] = ac.point_at
+            if ac and ac.action in ("slam_onto", "paint_stroke", "pick_up", "drop"):
+                ad["action"] = ac.action
+                if ac.action_target in prop_ids:
+                    ad["actionTarget"] = ac.action_target
             if ac and ac.hold_prop in VALID_PROPS:
                 ad["holdProp"] = ac.hold_prop
             elif ac and ac.hold_prop == "none":
@@ -859,7 +869,13 @@ def generate_story(
         "- For `diagram.style='compare'`, put strictly **2 short labels** (left box vs right box, <=14 chars each) — never a 3rd dangling label.\n"
         "- ONLY mention objects that you actually spawn from the renderable prop list below (3-8 props):\n"
         f"  PROPS: {props_csv}\n"
-        "- Give characters chunky `hold_prop` items (e.g., paintbrush, hammer, teapot, cup, wallet, lantern, book) when acting!\n\n"
+        "- Give characters chunky `hold_prop` items (e.g., paintbrush, hammer, teapot, cup, wallet, lantern, book) when acting!\n"
+        "- **LITERAL VERB-TO-ACTION RULE (CRITICAL):** Show every physical verb ON SCREEN:\n"
+        "  * Whenever an object sits ON another object (e.g. coins on a barrel, cup on a crate), set `on_prop='<support_prop_id>'` so it stacks on top cleanly (NEVER spawn two props at the same ground x,z!).\n"
+        "  * If narration says 'slammed X on Y', give the actor `hold_prop`, `action='slam_onto'`, `action_target='<Y_id>'`, and put `X` with `on_prop='<Y_id>'`.\n"
+        "  * If narration says 'painted X', give the actor `hold_prop='paintbrush'`, `action='paint_stroke'`, `action_target='<X_id>'`, plus `prop_color_to`.\n"
+        "  * If narration says 'scooped/grabbed/picked up X', give the actor `action='pick_up'`, `action_target='<X_id>'`, and `hold_prop` matching `X`.\n"
+        "- Keep `shake` at `0.0` on normal dialogue/reveal beats! Only set `shake=0.35..0.5` on literal physical smashes/slams (and NEVER combine `dolly_zoom` + `flash` + `shake`).\n\n"
         "DIRECTOR V2 VISUAL BEATS & CAMERA CHOREOGRAPHY (every 1.5-3s visual shift!):\n"
         f"- {world_rule}\n"
         f"- CAM PRESETS: {cams_csv}\n"

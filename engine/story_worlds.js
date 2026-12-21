@@ -543,21 +543,26 @@ function drawDiagramCanvas(g, W, H, opts = {}) {
     g.fillStyle = '#e2e8f0'; g.fillText(l1, cx, cy + 166);
     g.fillStyle = '#0f172a'; g.fillText(l2, cx, cy + 8);
   } else if (style === 'compare') {
-    const l0 = labels[0] || 'BEFORE', l1 = labels[1] || 'AFTER', l2 = labels[2] || 'STAYS SOLID';
+    const l0 = labels[0] || 'BEFORE', l1 = labels[1] || 'AFTER';
+    const hasFooter = labels.length >= 3 && String(labels[2] || '').trim().length > 0;
+    const l2 = hasFooter ? String(labels[2]).trim() : '';
     for (const [i, ox, col, sym, txt] of [[0, -118, '#ef4444', '✕', l0], [1, 118, '#22c55e', '✓', l1]]) {
       g.fillStyle = 'rgba(255,255,255,0.06)'; g.strokeStyle = col; g.lineWidth = 5;
-      g.beginPath(); g.roundRect(cx + ox - 96, cy - 145, 192, 232, 20); g.fill(); g.stroke();
-      g.fillStyle = col; g.font = 'bold 76px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, cx + ox, cy - 6);
-      g.fillStyle = '#f8fafc'; g.font = 'bold 22px Inter, sans-serif';
-      wrapCanvasText(g, txt, cx + ox, cy + 52, 170, 26, 2);
+      g.beginPath(); g.roundRect(cx + ox - 96, cy - 150, 192, 240, 20); g.fill(); g.stroke();
+      // Small swatch icon cleanly above the check/cross mark (zero overlap!)
       if (i === 0) {
-        g.fillStyle = '#94a3b8'; g.fillRect(cx + ox - 52, cy - 114, 104, 34);
+        g.fillStyle = '#94a3b8'; g.beginPath(); g.roundRect(cx + ox - 44, cy - 124, 88, 34, 8); g.fill();
       } else {
-        g.fillStyle = accent; g.fillRect(cx + ox - 48, cy - 126, 96, 80);
+        g.fillStyle = accent; g.beginPath(); g.roundRect(cx + ox - 44, cy - 124, 88, 34, 8); g.fill();
       }
+      g.fillStyle = col; g.font = 'bold 68px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, cx + ox, cy - 12);
+      g.fillStyle = '#f8fafc'; g.font = 'bold 22px Inter, sans-serif';
+      wrapCanvasText(g, txt, cx + ox, cy + 44, 170, 26, 2);
     }
-    g.fillStyle = accent; g.font = 'bold 24px Inter, sans-serif'; g.textAlign = 'center';
-    wrapCanvasText(g, l2, cx, H - 122, W - 64, 28, 2);
+    if (hasFooter) {
+      g.fillStyle = accent; g.font = 'bold 22px Inter, sans-serif'; g.textAlign = 'center';
+      wrapCanvasText(g, l2, cx, H - 152, W - 72, 26, 2);
+    }
   } else if (style === 'bars') {
     const barLabels = labels.length ? labels.slice(0, 4) : ['BARE', 'COATED'];
     const barCols = ['#f87171', accent, '#facc15', '#34d399'];

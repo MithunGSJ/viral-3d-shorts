@@ -28,6 +28,18 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const eio = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 const eout = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const glide = x => { x = clamp(x); return x * x * x * (x * (6 * x - 15) + 10); }; // symmetric smootherstep (bridge story.ts)
+const pushK = (ageSec, rate = 0.0018) => Math.exp(-rate * Math.max(0, ageSec) * 30);
+const impactKick = (ageSec, amp) => {
+  if (!amp || ageSec < 0) return [0, 0];
+  const fIdx = Math.floor(ageSec * 30);
+  if (fIdx >= 7) return [0, 0];
+  const decay = Math.pow(1 - fIdx / 7, 2);
+  const mag = Math.min(0.055, amp * 0.14) * decay;
+  const sgn = fIdx % 2 === 0 ? 1 : -1;
+  return [sgn * mag, -sgn * mag * 0.55];
+};
+const dampedBounce = (ageSec, freq = 26, damp = 9.5) => ageSec < 0 ? 0 : Math.exp(-damp * ageSec) * Math.cos(freq * ageSec);
 const overshoot = x => {
   x = clamp(x);
   const c1 = 1.70158, c3 = c1 + 1;
@@ -408,7 +420,15 @@ function collectColorMats(target) {
   return out;
 }
 
+const SUPPORT_KINDS = new Set(['barrel', 'crate', 'pedestal', 'anvil', 'chest']);
+const STACKABLE_KINDS = new Set([
+  'coin_stack', 'gold_pile', 'cup', 'teapot', 'wallet', 'flask', 'lantern',
+  'book', 'bomb_timer', 'briefcase', 'trophy', 'ice_block', 'paint_bucket',
+  'paintbrush', 'hammer', 'scales', 'clock',
+]);
+
 const PROPS = new Map();
+const PROP_LIST = [];
 (STORY.props || []).forEach((ps, idx) => {
   const obj = buildStoryProp(ps.kind || 'crate', SR.toon, ps.color || '#d98a38');
   const baseScale = ps.scale ?? 1.0;
@@ -416,7 +436,8 @@ const PROPS = new Map();
   const bb = new THREE.Box3().setFromObject(obj);
   const sz = bb.getSize(V(0, 0, 0));
   const groundOffsetY = isFinite(bb.min.y) ? -bb.min.y : 0;
-  const horizR = Math.max(0.45, Math.hypot(sz.x, sz.z) * 0.5);
+  const propHeight = Math.max(0.08, isFinite(sz.y) ? sz.y : 0.8);
+  const horizR = Math.max(0.32, Math.hypot(sz.x, sz.z) * 0.5);
 
   obj.scale.setScalar(baseScale);
   obj.position.set(ps.x ?? 0, Math.max(0, ps.y ?? 0) + groundOffsetY * baseScale, ps.z ?? -2.0);
@@ -445,14 +466,55 @@ const PROPS = new Map();
   const baseCoatOpacity = (coatMats[0] && typeof coatMats[0].opacity === 'number') ? coatMats[0].opacity : 0.65;
   const baseCoreColor = (coreMats[0] && coreMats[0].color) ? coreMats[0].color.clone() : new THREE.Color('#8ee6ff');
 
-  PROPS.set(ps.id, {
-    obj, spec: ps, ao, puddle,
+  const entry = {
+    id: ps.id, obj, spec: ps, ao, puddle,
     tintMats, coatNode, coreNode, coatMats, coreMats,
     baseColor, baseCoatColor, baseCoatOpacity, baseCoreColor,
-    groundOffsetY, horizR, idx,
+    groundOffsetY, propHeight, horizR, idx,
+    stackParent: (ps.onProp && ps.onProp !== ps.id) ? ps.onProp : '',
+    baseWorldX: ps.x ?? 0,
+    baseWorldZ: ps.z ?? -2.0,
+    topWorldY: propHeight * baseScale,
     smashChunks: [],
-  });
+  };
+  PROPS.set(ps.id, entry);
+  PROP_LIST.push(entry);
 });
+
+// Auto-stacking & prop-vs-prop anti-overlap safety pass (prevents coins hidden inside barrels!)
+for (let i = 0; i < PROP_LIST.length; i++) {
+  const a = PROP_LIST[i];
+  if (a.stackParent && (!PROPS.has(a.stackParent) || (PROPS.get(a.stackParent).spec.world && PROPS.get(a.stackParent).spec.world !== a.spec.world))) {
+    a.stackParent = '';
+  }
+}
+for (let i = 0; i < PROP_LIST.length; i++) {
+  for (let j = i + 1; j < PROP_LIST.length; j++) {
+    const a = PROP_LIST[i], b = PROP_LIST[j];
+    if (a.spec.world && b.spec.world && a.spec.world !== b.spec.world) continue;
+    if (a.stackParent === b.id || b.stackParent === a.id) continue;
+    const dx = b.baseWorldX - a.baseWorldX;
+    const dz = b.baseWorldZ - a.baseWorldZ;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.48) {
+      const aSup = SUPPORT_KINDS.has(a.spec.kind || '');
+      const bSup = SUPPORT_KINDS.has(b.spec.kind || '');
+      const aStk = STACKABLE_KINDS.has(a.spec.kind || '');
+      const bStk = STACKABLE_KINDS.has(b.spec.kind || '');
+      if (aSup && bStk && !b.stackParent) {
+        b.stackParent = a.id;
+      } else if (bSup && aStk && !a.stackParent) {
+        a.stackParent = b.id;
+      } else {
+        const minR = (a.horizR * (a.spec.scale ?? 1) + b.horizR * (b.spec.scale ?? 1)) * 0.85;
+        const ux = d > 0.01 ? dx / d : 1, uz = d > 0.01 ? dz / d : 0;
+        const push = Math.max(0.28, (minR - d) * 0.5);
+        a.baseWorldX -= ux * push; a.baseWorldZ -= uz * push;
+        b.baseWorldX += ux * push; b.baseWorldZ += uz * push;
+      }
+    }
+  }
+}
 
 // ---------- 2D cartoon FX sprites (bubbles, soft backlight halo, dust, steam, lingering debris) ----------
 function makeBubble(drawFn, scale = 0.42, depthTest = false, renderOrder = 10) {
@@ -566,11 +628,14 @@ function getLocalArmTargets(pose, t, phase) {
   }
 }
 
-function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, pointWorldTarget, lookWorldTarget, shotRelT, activeHold) {
+function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, pointWorldTarget, lookWorldTarget, shotRelT, activeHold, actionInfo) {
   const isMoving = locoClip === 'walk' || locoClip === 'run' || locoClip === 'sneak_pose';
+  const actName = actionInfo?.action || '';
+  const actU = actionInfo?.u ?? 0;
+  const actWorldTarget = actionInfo?.targetPos || null;
+
   if (isMoving) {
     safeClipAt(c, locoClip, locoPhase);
-    // Keep expressive upper-body acting alive during walks/runs when holding or gesturing
     if (curPose === 'carry' || activeHold === 'lantern' || activeHold === 'paint_bucket' || activeHold === 'briefcase') {
       armIK(c, 'Right', Lw(c, -0.26, 1.16 + Math.sin(t * 6.5 + c.phase) * 0.03, 0.40), dirW(c, -1, -0.25, -0.15));
       if (curPose === 'carry') {
@@ -601,11 +666,64 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
       let rx = lerp(a.R[0], b.R[0], k), ry = lerp(a.R[1], b.R[1], k), rz = lerp(a.R[2], b.R[2], k);
       if (activeHold && curPose === 'idle') {
         rx = -0.28; ry = 1.12 + 0.02 * Math.sin(t * 2.1 + c.phase); rz = 0.34;
+      } else if (activeHold && curPose === 'cheer') {
+        // Keep held props (e.g. coin_stack) out to the side so they NEVER cover the actor's face!
+        rx = -0.62; ry = 1.56 + 0.06 * Math.abs(Math.sin(t * 8)); rz = 0.26;
       }
       const sp = lerp(a.spine, b.spine, k);
       if (Math.abs(sp) > 0.005) SR.rotWorld(c.bone('Spine1'), LEFT(c), sp);
       armIK(c, 'Left', Lw(c, lx, ly, lz), dirW(c, 1, -0.25, -0.2));
-      if (curPose === 'point' && pointWorldTarget && k > 0.30) {
+      if (actName && actName !== 'none' && actWorldTarget) {
+        // Physical verb choreography synced to the prop surface!
+        const sh = SR.wp(c.bone('RightArm'));
+        let reach = null;
+        if (actName === 'paint_stroke') {
+          const sweepX = Math.sin(t * 9.5) * 0.22;
+          const sweepY = Math.cos(t * 6.0) * 0.16;
+          const strokePos = actWorldTarget.clone().add(V(sweepX, sweepY, 0));
+          reach = sh.clone().add(strokePos.sub(sh).clampLength(0.28, 0.72));
+          SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.12);
+        } else if (actName === 'slam_onto') {
+          if (actU < 0.34) {
+            const lift = eout(actU / 0.34);
+            reach = Lw(c, -0.22, lerp(1.18, 2.08, lift), lerp(0.26, 0.34, lift));
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), -0.10 * lift);
+          } else if (actU < 0.46) {
+            const slam = Math.pow((actU - 0.34) / 0.12, 2);
+            const highP = Lw(c, -0.22, 2.08, 0.34);
+            const lowP = sh.clone().add(actWorldTarget.clone().sub(sh).clampLength(0.25, 0.76));
+            reach = highP.lerp(lowP, slam);
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(-0.10, 0.24, slam));
+          } else {
+            const rec = eout(clamp((actU - 0.46) / 0.35));
+            const lowP = sh.clone().add(actWorldTarget.clone().sub(sh).clampLength(0.25, 0.76));
+            reach = lowP.lerp(Lw(c, -0.34, 1.05, 0.26), rec);
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(0.24, 0.0, rec));
+          }
+        } else if (actName === 'pick_up') {
+          if (actU < 0.34) {
+            const grab = eio(actU / 0.34);
+            const downP = sh.clone().add(actWorldTarget.clone().sub(sh).clampLength(0.25, 0.76));
+            reach = Lw(c, -0.30, 1.05, 0.22).lerp(downP, grab);
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.18 * grab);
+          } else {
+            const lift = eout(clamp((actU - 0.34) / 0.32));
+            const downP = sh.clone().add(actWorldTarget.clone().sub(sh).clampLength(0.25, 0.76));
+            reach = downP.lerp(Lw(c, -0.52, 1.48, 0.30), lift);
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(0.18, -0.06, lift));
+          }
+        } else if (actName === 'drop') {
+          if (actU < 0.36) {
+            const dropK = eout(actU / 0.36);
+            reach = Lw(c, -0.28, lerp(1.32, 0.96, dropK), 0.44);
+          } else {
+            reach = Lw(c, -0.34, 1.02, 0.18);
+          }
+        }
+        if (reach) {
+          armIK(c, 'Right', reach, dirW(c, -1, -0.25, 0.05));
+        }
+      } else if (curPose === 'point' && pointWorldTarget && k > 0.30) {
         const sh = SR.wp(c.bone('RightArm'));
         const pt = sh.clone().add(pointWorldTarget.clone().sub(sh).normalize().multiplyScalar(0.64));
         armIK(c, 'Right', Lw(c, rx, ry, rz).lerp(pt, k), dirW(c, -1, -0.25, 0));
@@ -769,6 +887,8 @@ for (let i = 0; i < rawShots.length; i++) {
         moveMode: st.moveMode || (dist > 3.2 ? 'run' : dist > 0.25 ? 'walk' : 'stay'),
         faceAt: st.faceAt ?? (isFirstBeat ? '' : (baseSt.faceAt || '')),
         pointAt: st.pointAt ?? (isFirstBeat ? '' : (baseSt.pointAt || '')),
+        action: st.action && st.action !== 'none' ? st.action : (isFirstBeat ? '' : (baseSt.action && baseSt.action !== 'none' && !beatSt.action ? '' : '')),
+        actionTarget: st.actionTarget || st.targetProp || (st.action ? (st.faceAt || st.pointAt || '') : ''),
         lipSyncLine: st.lipSyncLine || (pose === 'talk' ? s.lineId : (!isFirstBeat ? (baseSt.lipSyncLine || '') : '')),
         bubble: st.bubble !== undefined ? st.bubble : (isFirstBeat ? '' : ''),
         hop: !!st.hop,
@@ -853,37 +973,15 @@ function applyInterpolatedMood(prevName, curName, k, glowMats) {
   }
 }
 
-// ---------- RicksClips3000 camera choreography (17 presets + active-target framing) ----------
+// ---------- Director v3 smooth camera choreography (glides + pushK + 7-frame micro kicks, ZERO wobble!) ----------
 let focus = V(0, 1.2, 0), dofOn = null, shadowRadius = 10;
-function look(pos, tgt, fov = 42, roll = 0, shakeAmp = 0, tNow = 0) {
-  let px = pos.x, py = pos.y, pz = pos.z;
-  let tx = tgt.x, ty = tgt.y, tz = tgt.z;
-  let rr = roll;
-  if (shakeAmp > 0.001) {
-    const sx = (Math.sin(tNow * 57.3) * 0.55 + Math.sin(tNow * 91.7) * 0.45) * shakeAmp;
-    const sy = (Math.cos(tNow * 63.1) * 0.55 + Math.sin(tNow * 83.9) * 0.45) * shakeAmp * 0.72;
-    px += sx; py += sy; tx += sx * 0.35; ty += sy * 0.35;
-    rr += sx * 0.09;
-  }
-  camera.position.set(px, py, pz);
-  camera.up.set(0, 1, 0);
-  camera.lookAt(tx, ty, tz);
-  if (rr) camera.rotateZ(rr);
-  camera.fov = fov;
-  camera.aspect = WW / HH;
-  camera.updateProjectionMatrix();
-  focus.set(tx, ty, tz);
-}
 
-function applyCamera(seg, t, extraShake, diagCenterWorld) {
-  dofOn = null;
-  shadowRadius = 10;
+function computeCamPose(seg, t, diagCenterWorld) {
   const relT = Math.max(0, t - seg.t0);
   const dur = Math.max(0.24, seg.dur);
   const rawU = clamp(relT / dur);
-  // Ease-out 8-10 frame (~0.30s) arrival burst, then subtle alive hold/creep
-  const uBurst = eout(clamp(relT / 0.30));
-  const uDrift = eio(rawU);
+  const uDrift = glide(rawU);
+  const pk = pushK(relT, 0.0016);
   const cam = seg.cam || {};
   const preset = typeof cam === 'string' ? cam : (cam.preset || 'hero_low');
 
@@ -899,80 +997,88 @@ function applyCamera(seg, t, extraShake, diagCenterWorld) {
   const hcA = actorA ? headC(actorA) : V(0, 1.35, 0);
   const hcB = actorB ? headC(actorB) : V(1.4, 1.35, 0);
   const propEntry = cam.propTarget ? PROPS.get(cam.propTarget) : null;
+  // Center on stacked prop + top rim of its support so "coins ON barrel" reads clearly!
   const propPos = propEntry
-    ? propEntry.obj.position.clone().add(V(0, Math.max(0.32, propEntry.horizR * 0.65), 0))
+    ? V(
+        propEntry.obj.position.x,
+        propEntry.stackParent
+          ? Math.max(0.55, propEntry.obj.position.y + 0.06)
+          : Math.max(0.32, propEntry.obj.position.y + propEntry.propHeight * (propEntry.spec.scale ?? 1) * 0.42),
+        propEntry.obj.position.z
+      )
     : hcA;
 
   const aspect = WW / HH;
-  const breatheX = Math.sin(t * 0.95) * 0.025;
-  const breatheY = Math.cos(t * 1.15) * 0.02;
-  const shakeEnv = seg.shake > 0 ? seg.shake * Math.exp(-relT * 5.2) : 0;
-  const shakeAmp = Math.max(shakeEnv, extraShake);
   const fitDist = (span, fovDeg) => Math.max(2.9, span / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg / 2)) * aspect));
-
-  // Active-target span (NOT blindly all 3 actors!)
   const activeSpan = Math.max(2.1, hcA.distanceTo(hcB) + 1.15);
   const activeMid = hcA.clone().lerp(hcB, 0.5);
 
+  let pos, tgt, fov = 42, roll = 0, dof = null, shRad = 10;
+
   if (preset === 'diagram_board' && diagCenterWorld) {
-    const fov = 42;
+    fov = 42;
     const distH = (DIAG_H * 1.48) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)));
     const distW = (DIAG_W * 1.24) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect);
-    const d = Math.max(distH, distW, 3.2);
-    const tgt = diagCenterWorld.clone().add(V(0, -0.34, 0));
-    const p = V(diagCenterWorld.x + breatheX * 0.4, diagCenterWorld.y - 0.22 + breatheY * 0.4, diagCenterWorld.z + lerp(d + 0.45, d - 0.08, uBurst) - uDrift * 0.16);
-    look(p, tgt, fov, 0, shakeAmp, t);
+    const d = Math.max(distH, distW, 3.25) * pk;
+    tgt = diagCenterWorld.clone().add(V(0, -0.22, 0));
+    pos = V(diagCenterWorld.x, diagCenterWorld.y - 0.14, diagCenterWorld.z + d);
   } else if (preset === 'ecu_prop') {
-    const baseD = Math.max(2.65, (propEntry ? propEntry.horizR * 3.8 : 2.9));
-    const p = V(propPos.x + lerp(0.75, 0.28, uBurst) + breatheX * 0.5, propPos.y + lerp(0.68, 0.48, uBurst) + breatheY * 0.5, propPos.z + lerp(baseD + 0.55, baseD, uBurst) - uDrift * 0.16);
-    look(p, propPos.clone().add(V(0, 0.02, 0)), 38, 0, shakeAmp, t);
-    dofOn = [p.distanceTo(propPos), 0.008];
+    const baseD = Math.max(2.65, (propEntry ? propEntry.horizR * 3.8 : 2.9)) * pk;
+    tgt = propPos.clone().add(V(0, propEntry?.stackParent ? -0.10 : 0.02, 0));
+    pos = V(propPos.x + 0.34, propPos.y + 0.56, propPos.z + baseD);
+    fov = 38;
+    dof = [pos.distanceTo(tgt), 0.0075];
   } else if (preset === 'ecu_face') {
-    const side = (actorA?.id === 'doubter' ? -0.26 : 0.26);
-    const p = V(hcA.x + lerp(side * 1.6, side * 0.75, uBurst) + breatheX * 0.4, hcA.y - 0.04 + breatheY * 0.4, hcA.z + lerp(2.25, 1.78, uBurst) - uDrift * 0.12);
-    look(p, hcA.clone().add(V(0, -0.05, 0)), 32, 0, shakeAmp, t);
-    dofOn = [p.distanceTo(hcA), 0.011];
+    const side = (actorA?.id === 'doubter' ? -0.24 : 0.24);
+    tgt = hcA.clone().add(V(0, -0.05, 0));
+    pos = V(hcA.x + side, hcA.y - 0.02, hcA.z + 1.98 * pk);
+    fov = 33;
+    dof = [pos.distanceTo(hcA), 0.010];
   } else if (preset === 'low_dutch') {
-    const d = lerp(3.4, 2.7, uBurst) - uDrift * 0.22;
-    const tilt = (actorA?.id === 'doubter' ? -0.105 : 0.105) * (0.75 + 0.25 * uBurst);
-    const p = V(hcA.x + lerp(-0.65, 0.3, uDrift) + breatheX, 0.68 + breatheY, hcA.z + d);
-    look(p, hcA.clone().add(V(0, -0.18, 0)), 38, tilt, shakeAmp, t);
-    dofOn = [p.distanceTo(hcA), 0.0082];
+    const d = 2.95 * pk;
+    const tilt = (actorA?.id === 'doubter' ? -0.075 : 0.075);
+    tgt = hcA.clone().add(V(0, -0.18, 0));
+    pos = V(hcA.x + lerp(-0.35, 0.22, uDrift), 0.72, hcA.z + d);
+    fov = 38; roll = tilt;
+    dof = [pos.distanceTo(hcA), 0.008];
   } else if (preset === 'top_down') {
-    shadowRadius = 14;
+    shRad = 14;
     const cx = propEntry ? lerp(activeMid.x, propPos.x, 0.5) : activeMid.x;
     const cz = propEntry ? lerp(activeMid.z, propPos.z, 0.5) : activeMid.z;
-    const p = V(cx + lerp(-0.9, 0.9, uDrift), lerp(8.2, 6.9, uBurst), cz + lerp(4.2, 3.3, uBurst));
-    look(p, V(cx, 0.25, cz - 0.35), 44, 0, shakeAmp, t);
+    tgt = V(cx, 0.25, cz - 0.35);
+    pos = V(cx + lerp(-0.55, 0.55, uDrift), 7.1 * pk, cz + 3.4 * pk);
+    fov = 44;
   } else if (preset === 'establish_crane') {
-    shadowRadius = 14;
-    const fov = 46;
-    const d = Math.max(4.4, fitDist(activeSpan * 1.15, fov));
-    const p0 = V(activeMid.x - 1.8, 3.7, activeMid.z + d + 1.4);
-    const p1 = V(activeMid.x + 0.4, 1.85, activeMid.z + d - 0.7 - uDrift * 0.35);
-    look(p0.lerp(p1, uBurst).add(V(breatheX, breatheY, 0)), V(activeMid.x, 0.92, activeMid.z - 0.35), fov, 0, shakeAmp, t);
+    shRad = 14;
+    fov = 46;
+    const d = Math.max(4.4, fitDist(activeSpan * 1.15, fov)) * pk;
+    tgt = V(activeMid.x, 0.92, activeMid.z - 0.35);
+    pos = V(activeMid.x + lerp(-0.85, 0.32, uDrift), lerp(2.85, 1.88, uDrift), activeMid.z + d);
   } else if (preset === 'hero_low') {
-    const d = lerp(3.55, 2.75, uBurst) - uDrift * 0.24;
-    const pos = V(hcA.x + lerp(-0.55, 0.28, uDrift) + breatheX, lerp(1.02, 1.24, uBurst) + breatheY, hcA.z + d);
-    look(pos, hcA.clone().add(V(0, -0.22, 0)), 38, 0, shakeAmp, t);
-    dofOn = [pos.distanceTo(hcA), 0.0086];
+    const d = 2.95 * pk;
+    tgt = hcA.clone().add(V(0, -0.22, 0));
+    pos = V(hcA.x + lerp(-0.28, 0.22, uDrift), 1.18, hcA.z + d);
+    fov = 38;
+    dof = [pos.distanceTo(hcA), 0.0084];
   } else if (preset === 'track_follow') {
-    const pos = V(hcA.x + lerp(1.25, -0.55, uDrift), 1.48 + breatheY, hcA.z + lerp(4.3, 3.6, uBurst));
-    look(pos, hcA.clone().add(V(0, -0.22, 0)), 42, 0, shakeAmp, t);
-    dofOn = [pos.distanceTo(hcA), 0.0068];
+    tgt = hcA.clone().add(V(0, -0.22, 0));
+    pos = V(hcA.x + lerp(0.85, -0.45, uDrift), 1.48, hcA.z + 3.7 * pk);
+    fov = 42;
+    dof = [pos.distanceTo(hcA), 0.0065];
   } else if (preset === 'two_shot') {
-    const fov = 42;
-    const dist = Math.min(6.4, fitDist(activeSpan * 1.08, fov)) - uDrift * 0.35;
-    const pos = V(activeMid.x + lerp(0.65, -0.55, uDrift) + breatheX, 1.52 + breatheY, activeMid.z + dist);
-    look(pos, activeMid.clone().add(V(0, -0.18, 0)), fov, 0, shakeAmp, t);
+    fov = 42;
+    const dist = Math.min(6.2, fitDist(activeSpan * 1.08, fov)) * pk;
+    tgt = activeMid.clone().add(V(0, -0.18, 0));
+    pos = V(activeMid.x + lerp(0.45, -0.42, uDrift), 1.52, activeMid.z + dist);
   } else if (preset === 'ots_actor') {
+    // Keep 3/4 front bias so the target actor's face stays clear & readable (never side-profiled!)
     const sideSign = hcB.x >= hcA.x ? 1 : -1;
-    const pos = V(hcB.x + sideSign * 0.85, hcB.y + 0.06, hcB.z + 1.45);
-    if (pos.distanceTo(hcA) < 2.1) pos.z = Math.max(hcA.z, hcB.z) + 3.2;
-    look(pos, hcA.clone().add(V(0, -0.12, 0)), 38, 0, shakeAmp, t);
-    dofOn = [pos.distanceTo(hcA), 0.0095];
+    const dist = 3.25 * pk;
+    tgt = hcA.clone().add(V(0, -0.14, 0));
+    pos = V(hcA.x + sideSign * 0.58, hcA.y + 0.06, hcA.z + dist);
+    fov = 38;
+    dof = [pos.distanceTo(hcA), 0.009];
   } else if (preset === 'ots_prop') {
-    // FIXED: Always frame prop AND nearest visible actor so shots never become empty 0-actor corners!
     let nearActor = actorA;
     let bestD = Infinity;
     for (const a of ACTOR_LIST) {
@@ -983,48 +1089,100 @@ function applyCamera(seg, t, extraShake, diagCenterWorld) {
     const usePair = bestD < 4.0;
     const frameTgt = usePair ? propPos.clone().lerp(nearH, 0.42) : propPos.clone().add(V(0, 0.25, 0));
     const pairSpan = usePair ? Math.max(2.0, propPos.distanceTo(nearH) + 1.1) : 2.1;
-    const dist = Math.min(5.6, fitDist(pairSpan, 40));
-    const sideBias = usePair ? (nearH.x <= propPos.x ? 0.95 : -0.95) : 0.7;
-    const pos = V(frameTgt.x + lerp(sideBias * 1.25, sideBias * 0.65, uBurst) + breatheX, Math.max(1.38, frameTgt.y + 0.55) + breatheY, Math.max(propPos.z, nearH.z) + lerp(dist + 0.5, dist - 0.15, uBurst) - uDrift * 0.25);
-    look(pos, frameTgt, 40, 0, shakeAmp, t);
-    dofOn = [pos.distanceTo(propPos), 0.0085];
+    const dist = Math.min(5.6, fitDist(pairSpan, 40)) * pk;
+    const sideBias = usePair ? (nearH.x <= propPos.x ? 0.65 : -0.65) : 0.55;
+    tgt = frameTgt;
+    pos = V(frameTgt.x + sideBias, Math.max(1.38, frameTgt.y + 0.52), Math.max(propPos.z, nearH.z) + dist);
+    fov = 40;
+    dof = [pos.distanceTo(propPos), 0.0082];
   } else if (preset === 'whip_pan') {
-    const w = eout(clamp((relT - 0.08) / 0.28));
-    const dist = Math.min(5.8, Math.max(3.8, fitDist(activeSpan * 1.05, 42)));
-    const tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.16, 0));
-    const pos = V(lerp(activeMid.x, tgt.x, w * 0.45), 1.54 + breatheY, Math.max(hcA.z, hcB.z) + lerp(dist, dist - 0.55, w) - uDrift * 0.2);
+    const w = glide(clamp(relT / Math.min(0.45, dur * 0.8)));
+    const dist = Math.min(5.8, Math.max(3.8, fitDist(activeSpan * 1.05, 42))) * pk;
+    tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.16, 0));
+    pos = V(lerp(activeMid.x, tgt.x, w * 0.42), 1.54, Math.max(hcA.z, hcB.z) + dist);
     const whipPulse = (w > 0.04 && w < 0.94) ? Math.sin(w * Math.PI) : 0;
-    look(pos, tgt, 42 + whipPulse * 4.5, whipPulse * 0.068, shakeAmp, t);
-    dofOn = [pos.distanceTo(tgt), 0.0065];
+    fov = 42 + whipPulse * 3.0;
+    roll = whipPulse * 0.04;
+    dof = [pos.distanceTo(tgt), 0.0062];
   } else if (preset === 'dolly_zoom') {
-    const dz = lerp(2.7, 4.9, uDrift);
-    const fov = 2 * Math.atan(1.18 / dz) * 180 / Math.PI;
-    const targetP = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.48) : hcA.clone().add(V(0, -0.14, 0));
-    const pos = V(targetP.x + 0.22, 1.48, targetP.z + dz);
-    look(pos, targetP, clamp(fov, 26, 52), -0.052 * uDrift, shakeAmp, t);
-    dofOn = [dz, 0.0092];
+    const dz = lerp(2.85, 4.35, uDrift);
+    fov = clamp(2 * Math.atan(1.18 / dz) * 180 / Math.PI, 28, 50);
+    tgt = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.48) : hcA.clone().add(V(0, -0.14, 0));
+    pos = V(tgt.x + 0.20, 1.48, tgt.z + dz);
+    roll = -0.035 * uDrift;
+    dof = [dz, 0.0088];
   } else if (preset === 'orbit_reveal') {
-    const ang = lerp(-0.56, 0.56, uDrift);
-    const r = lerp(4.6, 3.85, uBurst) - uDrift * 0.22;
-    const pos = V(hcA.x + Math.sin(ang) * r, 1.78 + 0.16 * Math.cos(ang), Math.max(hcA.z, 0.5) + Math.cos(ang) * r);
-    look(pos, hcA.clone().add(V(0, -0.18, 0)), 42, 0, shakeAmp, t);
+    const ang = lerp(-0.42, 0.42, uDrift);
+    const r = 4.05 * pk;
+    tgt = hcA.clone().add(V(0, -0.18, 0));
+    pos = V(hcA.x + Math.sin(ang) * r, 1.76 + 0.12 * Math.cos(ang), Math.max(hcA.z, 0.5) + Math.cos(ang) * r);
+    fov = 42;
   } else if (preset === 'dramatic_push') {
-    const focusP = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.45) : hcA.clone().add(V(0, -0.16, 0));
-    const pos = V(focusP.x + lerp(-0.52, 0.18, uBurst), 1.48, focusP.z + lerp(4.2, 2.75, uBurst) - uDrift * 0.2);
-    look(pos, focusP, 39, 0.024 * uDrift, shakeAmp, t);
-    dofOn = [pos.distanceTo(focusP), 0.009];
+    tgt = cam.propTarget && propEntry ? hcA.clone().lerp(propPos, 0.45) : hcA.clone().add(V(0, -0.16, 0));
+    pos = V(tgt.x + lerp(-0.32, 0.18, uDrift), 1.46, tgt.z + 3.2 * pk);
+    fov = 39; roll = 0.015 * uDrift;
+    dof = [pos.distanceTo(tgt), 0.0085];
   } else if (preset === 'action_tilt') {
-    const dist = Math.min(5.6, fitDist(activeSpan * 1.05, 42));
-    const pos = V(activeMid.x - 0.6 + uDrift * 1.0, 1.26, activeMid.z + dist);
-    look(pos, activeMid.clone().add(V(0, -0.08, 0)), 42, 0.095 * Math.sin(rawU * Math.PI), shakeAmp, t);
+    const dist = Math.min(5.6, fitDist(activeSpan * 1.05, 42)) * pk;
+    tgt = activeMid.clone().add(V(0, -0.08, 0));
+    pos = V(activeMid.x + lerp(-0.45, 0.55, uDrift), 1.28, activeMid.z + dist);
+    fov = 42; roll = 0.055 * Math.sin(rawU * Math.PI);
   } else {
     // wide_pullback
-    shadowRadius = 14;
-    const fov = 46;
+    shRad = 14;
+    fov = 46;
     const d = Math.max(4.4, fitDist(activeSpan * 1.15, fov));
-    const pos = V(activeMid.x + lerp(-0.4, 0.55, uDrift), lerp(1.75, 2.85, uDrift), activeMid.z + lerp(d - 0.7, d + 1.1, uDrift));
-    look(pos, V(activeMid.x, 0.90, activeMid.z - 0.35), fov, 0, shakeAmp, t);
+    tgt = V(activeMid.x, 0.90, activeMid.z - 0.35);
+    pos = V(activeMid.x + lerp(-0.3, 0.45, uDrift), lerp(1.78, 2.75, uDrift), activeMid.z + lerp(d - 0.4, d + 1.0, uDrift));
   }
+  return { pos, tgt, fov, roll, dofOn: dof, shadowRadius: shRad };
+}
+
+function applyCamera(activeIdx, t, kickAgeSec, kickAmp, diagCenterWorld) {
+  const seg = SEGMENTS[activeIdx];
+  const relT = Math.max(0, t - seg.t0);
+  const cur = computeCamPose(seg, t, diagCenterWorld);
+
+  let pos = cur.pos.clone();
+  let tgt = cur.tgt.clone();
+  let fov = cur.fov;
+  let roll = cur.roll;
+  dofOn = cur.dofOn;
+  shadowRadius = cur.shadowRadius;
+
+  // Symmetric smootherstep glide across consecutive beats in the same world (no jarring snaps!)
+  if (activeIdx > 0 && !seg.worldChanged && !seg.flash && seg.cam?.preset !== 'diagram_board') {
+    const prevSeg = SEGMENTS[activeIdx - 1];
+    const prevWasDiag = !!(prevSeg.diagram && (prevSeg.cam?.preset === 'diagram_board' || prevSeg.diagram.forceVisible));
+    const curIsDiag = !!(seg.diagram && (seg.cam?.preset === 'diagram_board' || seg.diagram.forceVisible));
+    const glideDur = seg.cam?.preset === 'whip_pan' ? 0.38 : 0.62;
+    if (!prevWasDiag && !curIsDiag && relT < glideDur) {
+      const prevPose = computeCamPose(prevSeg, seg.t0 - 0.001, null);
+      if (prevPose.pos.distanceTo(cur.pos) < 7.5) {
+        const g = glide(relT / glideDur);
+        pos.lerpVectors(prevPose.pos, cur.pos, g);
+        tgt.lerpVectors(prevPose.tgt, cur.tgt, g);
+        fov = lerp(prevPose.fov, cur.fov, g);
+        roll = lerp(prevPose.roll, cur.roll, g);
+      }
+    }
+  }
+
+  // Crisp 7-frame (0.23s) micro impact kick ONLY (zero sinusoidal shake, zero roll wobble!)
+  const [kx, ky] = impactKick(kickAgeSec, kickAmp);
+  if (kx !== 0 || ky !== 0) {
+    pos.x += kx; pos.y += ky;
+    tgt.x += kx * 0.25; tgt.y += ky * 0.25;
+  }
+
+  camera.position.copy(pos);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(tgt);
+  if (roll) camera.rotateZ(roll);
+  camera.fov = fov;
+  camera.aspect = WW / HH;
+  camera.updateProjectionMatrix();
+  focus.copy(tgt);
 }
 
 // ---------- offscreen 2D-canvas animated safe-zone captions (?cap=1) ----------
@@ -1324,25 +1482,31 @@ function frame(t) {
     }
     const popK = segRelT < 0.24 ? (0.76 + 0.24 * overshoot(segRelT / 0.24)) : 1.0;
     DIAG.visible = true;
-    DIAG.position.set(0, DIAG_BASE_OFFSET_Y * popK, -0.6);
+    DIAG.position.set(0, DIAG_BASE_OFFSET_Y * popK + 0.24, -0.6);
     DIAG.rotation.set(0, 0, 0);
     DIAG.scale.setScalar(popK);
-    diagCenterWorld = V(0, DIAG_LOCAL_CENTER_Y * popK, -0.6);
+    diagCenterWorld = V(0, DIAG_LOCAL_CENTER_Y * popK + 0.24, -0.6);
   } else {
     DIAG.visible = false;
   }
 
-  // Seek-safe prop update across segments 0..activeIdx (persistent coat/melt/smash/rubble!)
-  for (const [, p] of PROPS.entries()) {
+  let kickAgeSec = -1, kickAmp = 0;
+  if (active.shake >= 0.32 && segRelT < 0.24) {
+    kickAgeSec = segRelT;
+    kickAmp = active.shake;
+  }
+
+  // Seek-safe 2-pass prop update: base props first, then stacked (onProp) props cleanly ON TOP!
+  const updateProp = (p) => {
     const {
       obj, spec, ao, puddle,
       tintMats, coatNode, coreNode, coatMats, coreMats,
       baseColor, baseCoatColor, baseCoatOpacity, baseCoreColor,
-      groundOffsetY,
+      groundOffsetY, propHeight,
     } = p;
     if (spec.world && spec.world !== active.worldName) {
       obj.visible = false; ao.visible = false; puddle.visible = false;
-      continue;
+      return;
     }
     let curCol = baseColor.clone();
     let curCoatCol = baseCoatColor.clone();
@@ -1351,47 +1515,79 @@ function frame(t) {
     let curSY = 1.0, curSX = 1.0, curSZ = 1.0;
     let curPuddle = 0.0;
     let vis = spec.visible !== false;
-    let px = spec.x ?? 0, py = Math.max(0, spec.y ?? 0), pz = spec.z ?? -2.0;
+    let px = p.baseWorldX, py = Math.max(0, spec.y ?? 0), pz = p.baseWorldZ;
     let smashT = null, smashCol = '#1e2430';
+    let slamStartT = null, slamDur = 1.0;
+
+    // Resolve stacking on top of parent prop (e.g. bet_coins ON TOP of bet_barrel!)
+    let stackedOn = false;
+    if (p.stackParent && PROPS.has(p.stackParent)) {
+      const parent = PROPS.get(p.stackParent);
+      if (parent.obj.visible) {
+        px = parent.obj.position.x;
+        pz = parent.obj.position.z;
+        py = parent.topWorldY;
+        stackedOn = true;
+      }
+    }
 
     for (let si = 0; si <= activeIdx; si++) {
       const sh = SEGMENTS[si];
       const pa = (sh.propAnims && sh.propAnims[spec.id]) || null;
-      if (!pa) continue;
-      const isCur = (si === activeIdx);
-      const k = isCur ? eio(clamp(segRelT / Math.max(0.25, sh.dur * 0.72))) : 1.0;
-      if (pa.visible != null) vis = !!pa.visible;
-      if (pa.moveTo) { px = lerp(px, pa.moveTo[0], k); pz = lerp(pz, pa.moveTo[1], k); }
-      if (pa.colorTo) {
-        const tgtC = new THREE.Color(pa.colorTo);
-        const ck = isCur ? eio(clamp(segRelT / 0.85)) : 1.0;
-        curCol.lerp(tgtC, ck);
-        curCoatCol.lerp(tgtC, ck);
-        if (coatMats.length && pa.coatOpacity == null) {
-          // Painting an ice_block dark raises its coat opacity visibly while keeping core cold!
-          curCoatOp = lerp(curCoatOp, 0.90, ck);
+      if (pa) {
+        const isCur = (si === activeIdx);
+        const k = isCur ? eio(clamp(segRelT / Math.max(0.25, sh.dur * 0.72))) : 1.0;
+        if (pa.visible != null) vis = !!pa.visible;
+        if (pa.moveTo && !stackedOn) { px = lerp(px, pa.moveTo[0], k); pz = lerp(pz, pa.moveTo[1], k); }
+        if (pa.colorTo) {
+          const tgtC = new THREE.Color(pa.colorTo);
+          const ck = isCur ? eio(clamp(segRelT / 0.85)) : 1.0;
+          curCol.lerp(tgtC, ck);
+          curCoatCol.lerp(tgtC, ck);
+          if (coatMats.length && pa.coatOpacity == null) {
+            curCoatOp = lerp(curCoatOp, 0.90, ck);
+          }
+        }
+        if (pa.coatColorTo) {
+          curCoatCol.lerp(new THREE.Color(pa.coatColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
+        }
+        if (pa.innerColorTo) {
+          curCoreCol.lerp(new THREE.Color(pa.innerColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
+        }
+        if (typeof pa.coatOpacity === 'number') {
+          curCoatOp = lerp(curCoatOp, clamp(pa.coatOpacity, 0, 1), isCur ? eio(clamp(segRelT / 0.7)) : 1.0);
+        }
+        if (Array.isArray(pa.scaleY)) curSY = lerp(pa.scaleY[0], pa.scaleY[1], k);
+        else if (typeof pa.scaleY === 'number') curSY = lerp(curSY, pa.scaleY, k);
+        else if (pa.effect === 'melt') curSY = lerp(curSY, 0.42, k);
+        if (Array.isArray(pa.scaleTo)) { const s = lerp(pa.scaleTo[0], pa.scaleTo[1], k); curSX = curSY = curSZ = s; }
+        if (typeof pa.puddle === 'number') curPuddle = lerp(curPuddle, pa.puddle, k);
+        else if (pa.puddle === true || pa.effect === 'melt') curPuddle = lerp(curPuddle, 1.0, k);
+        else if (pa.puddle === false) curPuddle = 0.0;
+        if (pa.effect === 'slam') { slamStartT = sh.t0; slamDur = Math.max(0.6, sh.dur); }
+        if ((pa.burst || pa.effect === 'smash') && smashT == null) {
+          smashT = sh.t0 + 0.25;
+          if (pa.burstColor) smashCol = pa.burstColor;
+          else if (curCoatCol) smashCol = '#' + curCoatCol.getHexString();
         }
       }
-      if (pa.coatColorTo) {
-        curCoatCol.lerp(new THREE.Color(pa.coatColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
-      }
-      if (pa.innerColorTo) {
-        curCoreCol.lerp(new THREE.Color(pa.innerColorTo), isCur ? eio(clamp(segRelT / 0.85)) : 1.0);
-      }
-      if (typeof pa.coatOpacity === 'number') {
-        curCoatOp = lerp(curCoatOp, clamp(pa.coatOpacity, 0, 1), isCur ? eio(clamp(segRelT / 0.7)) : 1.0);
-      }
-      if (Array.isArray(pa.scaleY)) curSY = lerp(pa.scaleY[0], pa.scaleY[1], k);
-      else if (typeof pa.scaleY === 'number') curSY = lerp(curSY, pa.scaleY, k);
-      else if (pa.effect === 'melt') curSY = lerp(curSY, 0.42, k);
-      if (Array.isArray(pa.scaleTo)) { const s = lerp(pa.scaleTo[0], pa.scaleTo[1], k); curSX = curSY = curSZ = s; }
-      if (typeof pa.puddle === 'number') curPuddle = lerp(curPuddle, pa.puddle, k);
-      else if (pa.puddle === true || pa.effect === 'melt') curPuddle = lerp(curPuddle, 1.0, k);
-      else if (pa.puddle === false) curPuddle = 0.0;
-      if ((pa.burst || pa.effect === 'smash') && smashT == null) {
-        smashT = sh.t0 + 0.25;
-        if (pa.burstColor) smashCol = pa.burstColor;
-        else if (curCoatCol) smashCol = '#' + curCoatCol.getHexString();
+      // Persistent pick_up hides the ground prop cleanly once grabbed (no duplicate coins!)
+      for (const [, apl] of Object.entries(sh.actorPlans || {})) {
+        if (apl.action === 'pick_up' && apl.actionTarget === spec.id) {
+          const grabT = sh.t0 + Math.max(0.25, sh.dur * 0.34);
+          if (t >= grabT) vis = false;
+        }
+        if (apl.action === 'slam_onto' && stackedOn && apl.actionTarget === p.stackParent) {
+          slamStartT = sh.t0; slamDur = Math.max(0.6, sh.dur);
+        }
+        if (apl.action === 'drop' && apl.actionTarget === spec.id && si === activeIdx) {
+          const dropT = sh.t0 + Math.max(0.25, sh.dur * 0.36);
+          if (t < dropT) vis = false;
+          else {
+            const age = t - dropT;
+            py += Math.max(0, 0.38 * Math.exp(-age * 7.5) * Math.abs(Math.cos(age * 14)));
+          }
+        }
       }
     }
 
@@ -1399,7 +1595,7 @@ function frame(t) {
     obj.visible = vis && !diagActive;
     if (!obj.visible) {
       ao.visible = false; puddle.visible = false;
-      continue;
+      return;
     }
 
     for (const tm of tintMats) { if (tm && tm.color) tm.color.copy(curCol); }
@@ -1412,14 +1608,38 @@ function frame(t) {
     const baseS = spec.scale ?? 1;
     let sPopX = 1.0, sPopY = 1.0, sPopZ = 1.0;
     const isHeavy = HEAVY_PROPS.has(spec.kind || 'crate');
+
+    // Slam downward onto surface with spring squash/stretch + dust ring + crisp 7-frame kick!
+    if (slamStartT != null) {
+      const slamU = (t - slamStartT) / Math.max(0.6, slamDur);
+      if (slamU < 0.34) {
+        obj.visible = false; ao.visible = false; puddle.visible = false;
+        return;
+      } else if (slamU < 0.46) {
+        const dropK = Math.pow((slamU - 0.34) / 0.12, 2);
+        py += lerp(0.95, 0.0, dropK);
+        sPopY = lerp(1.18, 0.92, dropK);
+        sPopX = sPopZ = 1.0 / Math.sqrt(sPopY);
+      } else {
+        const age = t - (slamStartT + 0.46 * Math.max(0.6, slamDur));
+        if (age < 0.24 && (kickAgeSec < 0 || age < kickAgeSec)) {
+          kickAgeSec = age;
+          kickAmp = Math.max(kickAmp, 0.40);
+        }
+        const bounce = dampedBounce(age, 28, 10.5);
+        sPopY = 1.0 - 0.20 * bounce;
+        sPopX = sPopZ = 1.0 + 0.11 * bounce;
+        if (age < 0.55) spawnDust(px, py + 0.08, pz, 0.42 + age * 1.4, 0.65 * (1 - age / 0.55));
+      }
+    }
+
     if (anim.effect === 'bob') {
-      // Heavy props stay grounded (gentle micro-settle only); light props bob softly >= 0
-      py += isHeavy ? 0 : (0.05 + Math.sin(t * 3.0) * 0.05);
+      py += (isHeavy || stackedOn) ? 0 : (0.04 + Math.sin(t * 2.8) * 0.035);
     }
     if (anim.effect === 'spin') obj.rotation.y = t * 1.9;
     else obj.rotation.y = spec.ry ?? 0;
-    if (anim.effect === 'shake') px += Math.sin(t * 42) * 0.042;
-    if (anim.effect === 'pop_in') {
+    if (anim.effect === 'shake') px += Math.sin(t * 32) * 0.022;
+    if (anim.effect === 'pop_in' && slamStartT == null) {
       const sp = 0.15 + 0.85 * overshoot(clamp(segRelT / 0.34));
       sPopX = sPopZ = sp;
       sPopY = sp * (segRelT < 0.18 ? 1.12 : 1.0);
@@ -1427,15 +1647,14 @@ function frame(t) {
 
     const smashAge = smashT != null ? (t - smashT) : -1;
     if (smashAge >= 0) {
-      if (smashAge < 0.45) {
-        smashShake = Math.max(smashShake, 0.16 * Math.exp(-smashAge * 7.5));
+      if (smashAge < 0.24 && (kickAgeSec < 0 || smashAge < kickAgeSec)) {
+        kickAgeSec = smashAge;
+        kickAmp = Math.max(kickAmp, 0.45);
       }
       if (coatNode && coreNode) {
-        // Ice block smash: shatter outer coat away to reveal gleaming intact cold core!
         if (coatNode.isMesh || coatNode.isGroup) coatNode.visible = smashAge < 0.20;
         if (coreNode.isMesh || coreNode.isGroup) coreNode.visible = true;
       } else if (smashAge > 0.28) {
-        // Generic prop smash: collapse broken remains instead of respawning intact cube
         curSY = Math.min(curSY, 0.26);
       }
       spawnBurstOrRubble(px, Math.max(0.32, py + 0.42 * baseS * curSY), pz, smashAge, smashCol, 10);
@@ -1446,12 +1665,16 @@ function frame(t) {
     py = Math.max(0, py);
     obj.scale.set(baseS * curSX * sPopX, baseS * curSY * sPopY, baseS * curSZ * sPopZ);
     obj.position.set(px, py + groundOffsetY * baseS * curSY * sPopY, pz);
+    p.topWorldY = py + propHeight * baseS * curSY * sPopY;
 
-    ao.visible = true;
-    ao.position.set(px, 0.012, pz);
-    ao.scale.setScalar(clamp((curSX + curSZ) * 0.5, 0.65, 1.4));
+    // Ground AO disc only when sitting on the ground (never floating underneath a stacked prop!)
+    ao.visible = !stackedOn;
+    if (ao.visible) {
+      ao.position.set(px, 0.012, pz);
+      ao.scale.setScalar(clamp((curSX + curSZ) * 0.5, 0.65, 1.4));
+    }
 
-    puddle.visible = curPuddle > 0.03;
+    puddle.visible = curPuddle > 0.03 && !stackedOn;
     if (puddle.visible) {
       puddle.position.set(px, 0.016 + (p.idx % 6) * 0.001, pz);
       puddle.scale.setScalar((0.35 + curPuddle * 1.05) * baseS);
@@ -1459,7 +1682,9 @@ function frame(t) {
     if (anim.steam || anim.effect === 'steam') {
       spawnSteam(px, py + Math.max(0.45, 0.78 * baseS * curSY), pz, 5);
     }
-  }
+  };
+  for (const p of PROP_LIST) if (!p.stackParent) updateProp(p);
+  for (const p of PROP_LIST) if (p.stackParent) updateProp(p);
 
   // First pass: position, squash/stretch, orientation & ground contact AO for actors
   const posMap = new Map();
@@ -1603,7 +1828,26 @@ function frame(t) {
     }
 
     const blendK = clamp(segRelT / 0.26);
-    applySmoothPose(c, pl.pose, pl.prevPose, blendK, t, locoClip, locoPhase, ptTarget, lookTarget, segRelT, activeHold);
+    let actionInfo = null;
+    if (pl.action && pl.action !== 'none' && pl.actionTarget && PROPS.has(pl.actionTarget)) {
+      const tp = PROPS.get(pl.actionTarget);
+      const tPos = V(tp.obj.position.x, tp.topWorldY, tp.obj.position.z);
+      if (pl.action === 'paint_stroke') tPos.y = tp.obj.position.y + tp.propHeight * (tp.spec.scale ?? 1) * 0.48;
+      else if (pl.action === 'pick_up') tPos.y = Math.max(0.55, tp.obj.position.y + 0.14);
+      actionInfo = { action: pl.action, u: clamp(segRelT / Math.max(0.5, active.dur)), targetPos: tPos };
+      if (pl.action === 'paint_stroke' && !diagActive) {
+        spawnDust(tPos.x + Math.sin(t * 9.5) * 0.18, tPos.y + Math.cos(t * 6.0) * 0.10, tPos.z + 0.22, 0.22, 0.32);
+      }
+      if (pl.action === 'slam_onto' && activeHold === 'coin_stack' && actionInfo.u >= 0.44) {
+        // Hide the coin stack in hand right as it slams onto the barrel!
+        for (const [hk, hm] of c.holdPropCache.entries()) if (hk === activeHold) hm.visible = false;
+      }
+      if (pl.action === 'pick_up' && activeHold && actionInfo.u < 0.34) {
+        // Hide held prop until the actor's hand actually grabs it off the barrel/ground!
+        for (const [hk, hm] of c.holdPropCache.entries()) if (hk === activeHold) hm.visible = false;
+      }
+    }
+    applySmoothPose(c, pl.pose, pl.prevPose, blendK, t, locoClip, locoPhase, ptTarget, lookTarget, segRelT, activeHold, actionInfo);
 
     // Blink unlocked on ALL moods (except closed-eye laugh/squint or while speaking)
     const blinkPeriod = 3.3 + (c.phase % 0.8);
@@ -1632,7 +1876,7 @@ function frame(t) {
   }
 
   ACTOR_LIST.forEach(c => SR.updateLimbs(c));
-  applyCamera(active, t, smashShake, diagCenterWorld);
+  applyCamera(activeIdx, t, kickAgeSec, kickAmp, diagCenterWorld);
 
   // Tightened crisp shadow frustum (±10 close/mid, ±14 wide/crane/top_down)
   sun.target.position.copy(focus);
