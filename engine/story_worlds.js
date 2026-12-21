@@ -546,18 +546,18 @@ function drawDiagramCanvas(g, W, H, opts = {}) {
     const l0 = labels[0] || 'BEFORE', l1 = labels[1] || 'AFTER', l2 = labels[2] || 'STAYS SOLID';
     for (const [i, ox, col, sym, txt] of [[0, -118, '#ef4444', '✕', l0], [1, 118, '#22c55e', '✓', l1]]) {
       g.fillStyle = 'rgba(255,255,255,0.06)'; g.strokeStyle = col; g.lineWidth = 5;
-      g.beginPath(); g.roundRect(cx + ox - 96, cy - 135, 192, 260, 20); g.fill(); g.stroke();
-      g.fillStyle = col; g.font = 'bold 82px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, cx + ox, cy + 10);
+      g.beginPath(); g.roundRect(cx + ox - 96, cy - 145, 192, 232, 20); g.fill(); g.stroke();
+      g.fillStyle = col; g.font = 'bold 76px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, cx + ox, cy - 6);
       g.fillStyle = '#f8fafc'; g.font = 'bold 22px Inter, sans-serif';
-      wrapCanvasText(g, txt, cx + ox, cy + 72, 170, 26, 2);
+      wrapCanvasText(g, txt, cx + ox, cy + 52, 170, 26, 2);
       if (i === 0) {
-        g.fillStyle = '#94a3b8'; g.fillRect(cx + ox - 52, cy - 102, 104, 34);
+        g.fillStyle = '#94a3b8'; g.fillRect(cx + ox - 52, cy - 114, 104, 34);
       } else {
-        g.fillStyle = accent; g.fillRect(cx + ox - 48, cy - 118, 96, 86);
+        g.fillStyle = accent; g.fillRect(cx + ox - 48, cy - 126, 96, 80);
       }
     }
     g.fillStyle = accent; g.font = 'bold 24px Inter, sans-serif'; g.textAlign = 'center';
-    wrapCanvasText(g, l2, cx, H - 72, W - 64, 28, 2);
+    wrapCanvasText(g, l2, cx, H - 122, W - 64, 28, 2);
   } else if (style === 'bars') {
     const barLabels = labels.length ? labels.slice(0, 4) : ['BARE', 'COATED'];
     const barCols = ['#f87171', accent, '#facc15', '#34d399'];
@@ -973,7 +973,7 @@ function buildDesertRail() {
   // Telegraph poles behind rail
   const tops = [];
   const poleM = pbr('#5c3d28', { map: woodTx.map, rough: 0.88 });
-  for (let x = -48; x <= 48; x += 16) {
+  for (const x of [-42, -28, -14, 14, 28, 42]) {
     addMesh(g, new THREE.CylinderGeometry(0.08, 0.11, 5.2, 7), poleM, x, 2.6, railZ - 2.6);
     addMesh(g, new THREE.BoxGeometry(0.1, 0.12, 1.3), poleM, x, 4.95, railZ - 2.6);
     tops.push(V(x, 5.0, railZ - 2.6));
@@ -1632,9 +1632,9 @@ export function buildStoryProp(kind, toon, color = '#d98a38') {
   } else if (kind === 'teapot') {
     const potM = pbr(color, { rough: 0.26, metal: 0.14 });
     g.userData.tintMats = [potM];
-    const prof = [[0, 0], [0.22, 0.02], [0.34, 0.20], [0.30, 0.40], [0.18, 0.48], [0.20, 0.52]].map(([r, y]) => new THREE.Vector2(r, y));
+    const prof = [[0, 0], [0.22, 0.02], [0.34, 0.20], [0.30, 0.40], [0.18, 0.48], [0.20, 0.52], [0.12, 0.555], [0, 0.565]].map(([r, y]) => new THREE.Vector2(r, y));
     addMesh(g, new THREE.LatheGeometry(prof, 22), potM, 0, 0, 0);
-    addMesh(g, new THREE.SphereGeometry(0.06, 10, 8), potM, 0, 0.57, 0);
+    addMesh(g, new THREE.SphereGeometry(0.055, 10, 8), potM, 0, 0.585, 0);
     addMesh(g, new THREE.CylinderGeometry(0.045, 0.068, 0.32, 10), potM, 0.30, 0.32, 0, { rz: -0.78 });
     addMesh(g, new THREE.TorusGeometry(0.18, 0.032, 8, 16, Math.PI * 1.15), potM, -0.26, 0.30, 0, { rz: Math.PI / 2 });
   } else if (kind === 'cup') {

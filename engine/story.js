@@ -299,6 +299,7 @@ const HOLD_PROP_TARGETS = {
   briefcase: 0.44,
   paint_bucket: 0.36,
   flask: 0.30,
+  coin_stack: 0.22,
   wood_plank: 0.68,
 };
 
@@ -914,17 +915,18 @@ function applyCamera(seg, t, extraShake, diagCenterWorld) {
   const activeMid = hcA.clone().lerp(hcB, 0.5);
 
   if (preset === 'diagram_board' && diagCenterWorld) {
-    const fov = 40;
-    const distH = (DIAG_H * 1.38) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)));
-    const distW = (DIAG_W * 1.18) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect);
-    const d = Math.max(distH, distW, 3.0);
-    const p = V(diagCenterWorld.x + breatheX * 0.4, diagCenterWorld.y + 0.04 + breatheY * 0.4, diagCenterWorld.z + lerp(d + 0.45, d - 0.12, uBurst) - uDrift * 0.18);
-    look(p, diagCenterWorld, fov, 0, shakeAmp, t);
+    const fov = 42;
+    const distH = (DIAG_H * 1.48) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)));
+    const distW = (DIAG_W * 1.24) / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect);
+    const d = Math.max(distH, distW, 3.2);
+    const tgt = diagCenterWorld.clone().add(V(0, -0.34, 0));
+    const p = V(diagCenterWorld.x + breatheX * 0.4, diagCenterWorld.y - 0.22 + breatheY * 0.4, diagCenterWorld.z + lerp(d + 0.45, d - 0.08, uBurst) - uDrift * 0.16);
+    look(p, tgt, fov, 0, shakeAmp, t);
   } else if (preset === 'ecu_prop') {
-    const baseD = Math.max(1.85, (propEntry ? propEntry.horizR * 2.55 : 2.1));
-    const p = V(propPos.x + lerp(0.55, 0.18, uBurst) + breatheX * 0.5, propPos.y + lerp(0.58, 0.40, uBurst) + breatheY * 0.5, propPos.z + lerp(baseD + 0.45, baseD - 0.15, uBurst) - uDrift * 0.18);
-    look(p, propPos.clone().add(V(0, 0.05, 0)), 34, 0, shakeAmp, t);
-    dofOn = [p.distanceTo(propPos), 0.011];
+    const baseD = Math.max(2.65, (propEntry ? propEntry.horizR * 3.8 : 2.9));
+    const p = V(propPos.x + lerp(0.75, 0.28, uBurst) + breatheX * 0.5, propPos.y + lerp(0.68, 0.48, uBurst) + breatheY * 0.5, propPos.z + lerp(baseD + 0.55, baseD, uBurst) - uDrift * 0.16);
+    look(p, propPos.clone().add(V(0, 0.02, 0)), 38, 0, shakeAmp, t);
+    dofOn = [p.distanceTo(propPos), 0.008];
   } else if (preset === 'ecu_face') {
     const side = (actorA?.id === 'doubter' ? -0.26 : 0.26);
     const p = V(hcA.x + lerp(side * 1.6, side * 0.75, uBurst) + breatheX * 0.4, hcA.y - 0.04 + breatheY * 0.4, hcA.z + lerp(2.25, 1.78, uBurst) - uDrift * 0.12);
@@ -1250,9 +1252,8 @@ function frame(t) {
   }
   U.uLift.value.setScalar(flashLift);
 
-  let fadeVal = 0;
-  if (t > TOTAL_DUR - 0.32) fadeVal = smooth((t - (TOTAL_DUR - 0.32)) / 0.32);
-  U.uFade.value = fadeVal;
+  // Keep Shorts loops seamless (no black fade-out at end)
+  U.uFade.value = 0;
 
   const moodK = smooth(clamp(parentRelT / 0.75));
   applyInterpolatedMood(active.prevMood, active.moodName, moodK, curWorld?.glowMats);
