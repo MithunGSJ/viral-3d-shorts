@@ -920,12 +920,24 @@ def generate_story(
     idx: int,
     avoid_titles: list[str] | None = None,
     used_seeds: set[str] | None = None,
+    use_seed_bank: bool = False,
 ) -> dict:
     rng = secrets.SystemRandom()
     avoid_list = avoid_titles or []
     seed_set = used_seeds if used_seeds is not None else set()
-    chosen_seed = None if topic else pick_fresh_seed(mode, preferred_world, avoid_list, seed_set)
-    effective_world = preferred_world if preferred_world in VALID_WORLDS else (chosen_seed["world"] if chosen_seed else "auto")
+    story_modes = ("history_weird", "what_if", "survival_twist", "heist_irony", "science_paradox")
+    decade_pool = ("1840s", "1870s", "1890s", "1900s", "1910s", "1920s", "1930s", "1950s", "1960s", "1970s", "1980s", "1990s", "modern day")
+
+    chosen_seed = pick_fresh_seed(mode, preferred_world, avoid_list, seed_set) if (not topic and use_seed_bank) else None
+    effective_mode = mode if mode in story_modes else (chosen_seed["mode"] if chosen_seed else rng.choice(story_modes))
+    if preferred_world in VALID_WORLDS:
+        effective_world = preferred_world
+    elif chosen_seed:
+        effective_world = chosen_seed["world"]
+    elif not topic:
+        effective_world = rng.choice(VALID_WORLDS)
+    else:
+        effective_world = "auto"
 
     world_rule = (
         f"Set primary_world='{effective_world}' and use purposeful lighting shifts across acts (day -> golden -> storm/night -> golden)."
@@ -938,22 +950,37 @@ def generate_story(
         "survival_twist": "a tense clever survival hack everyone mocks until it saves the day",
         "heist_irony": "an audacious trick/con/plan with an ironic earned payoff",
         "science_paradox": "a counterintuitive everyday science or physics paradox wrapped in a tight funny story",
-    }.get(mode, "an unforgettable paradox-driven story (odd real history, clever trick, survival hack, or science paradox)")
+    }.get(effective_mode, "an unforgettable paradox-driven story (odd real history, clever trick, survival hack, or science paradox)")
 
     hero_pick = rng.choice(HERO_NAME_POOL)
     rival_pick = rng.choice([n for n in RIVAL_NAME_POOL if n != hero_pick])
+    decade_pick = rng.choice(decade_pool)
+    avoid_prop_pairs = {"ice_block", "paint_bucket", "paintbrush"}
+    prop_candidates = [p for p in VALID_PROPS if p != "robe_figure"]
+    anchor_props = rng.sample(prop_candidates, 2)
+    while set(anchor_props).issubset(avoid_prop_pairs):
+        anchor_props = rng.sample(prop_candidates, 2)
+
     if topic:
         topic_line = f"Specific story premise requested: {topic}"
-    else:
+    elif chosen_seed:
         topic_line = (
             f"Invent a BRAND-NEW, original story (#{idx + 1}) in the style of: {mode_desc}.\n"
             f"REQUIRED SEED CONCEPT (build the whole story tightly around this fresh premise): {chosen_seed['seed']}\n"
             f"Suggested fresh character names: hero='{hero_pick}', doubter='{rival_pick}'."
         )
+    else:
+        topic_line = (
+            f"Invent a COMPLETELY ORIGINAL, never-before-seen story (#{idx + 1}) in the style of: {mode_desc}.\n"
+            f"CREATIVE CONSTRAINTS (use these to spark fresh invention, not clichés):\n"
+            f"- Setting world: '{effective_world}' | Era: {decade_pick}\n"
+            f"- Fresh character names: hero='{hero_pick}', doubter='{rival_pick}'\n"
+            f"- Feature at least one of these renderable props in a surprising way: {', '.join(anchor_props)} (add any other needed props from PROPS below)."
+        )
 
     ban_block = ""
     if avoid_list:
-        joined = "\n".join(f"- {t}" for t in avoid_list[:25])
+        joined = "\n".join(f"- {t}" for t in avoid_list[:100])
         ban_block = (
             "\nALREADY PUBLISHED — DO NOT REPEAT, REMIX, OR REUSE THESE PREMISES, OBJECTS, OR NAMES:\n"
             f"{joined}\n"
@@ -1070,6 +1097,7 @@ def main() -> None:
     ap.add_argument("--world", default="auto", choices=["auto", *VALID_WORLDS])
     ap.add_argument("--manifest", default="")
     ap.add_argument("--avoid-dir", default="", help="Optional folder (e.g. Google Drive output dir) scanned for prior titles to avoid repeating")
+    ap.add_argument("--use-seed-bank", action="store_true", help="Use curated 24-seed bank instead of unlimited free invention")
     ap.add_argument("--pace", type=float, default=3.0)
     args = ap.parse_args()
 
@@ -1105,6 +1133,7 @@ def main() -> None:
             idx=i,
             avoid_titles=avoid_titles,
             used_seeds=used_seeds,
+            use_seed_bank=args.use_seed_bank,
         )
         avoid_titles.insert(0, info["title"])
         generated.append(info)
