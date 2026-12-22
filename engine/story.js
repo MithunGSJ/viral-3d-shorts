@@ -615,7 +615,7 @@ function getLocalArmTargets(pose, t, phase) {
     case 'panic':    return { L: [0.68 + 0.1 * Math.sin(t * 13), 2.02 + 0.06 * Math.sin(t * 13), 0.1], R: [-0.68 + 0.1 * Math.sin(t * 13), 2.02 - 0.06 * Math.sin(t * 13), 0.1], spine: 0.06 };
     case 'wave':     return { L: [0.32, 0.92 + b, 0.1], R: [-0.48 + 0.16 * Math.sin(t * 10), 1.94, 0.14], spine: -0.02 };
     case 'cheer':    return { L: [0.56, 2.08 + 0.08 * Math.abs(Math.sin(t * 9)), 0.12], R: [-0.56, 2.08 + 0.08 * Math.abs(Math.sin(t * 9)), 0.12], spine: -0.08 };
-    case 'laugh':    return { L: [0.14, 1.04, 0.24], R: [-0.12, 1.02 + 0.03 * Math.abs(Math.sin(t * 12)), 0.25], spine: -0.14 - 0.08 * Math.abs(Math.sin(t * 11)) };
+    case 'laugh':    return { L: [0.22, 1.06 + 0.03 * Math.sin(t * 7.5), 0.24], R: [-0.22, 1.06 + 0.03 * Math.sin(t * 7.5 + 0.4), 0.24], spine: -0.04 };
     case 'facepalm': return { L: [0.3, 0.92 + b, 0.08], R: [-0.04, 1.62, 0.3], spine: 0.14 };
     case 'think':    return { L: [0.22, 1.15, 0.24], R: [-0.08, 1.56, 0.26], spine: 0.06 };
     case 'lean_in':  return { L: [0.34, 1.02, 0.28], R: [-0.34, 1.02, 0.28], spine: 0.22 };
@@ -636,7 +636,15 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
 
   if (isMoving) {
     safeClipAt(c, locoClip, locoPhase);
-    if (curPose === 'carry' || activeHold === 'lantern' || activeHold === 'paint_bucket' || activeHold === 'briefcase') {
+    if (actName === 'pick_up' && actWorldTarget) {
+      // Allow scooping gesture even as actor steps up to the barrel!
+      const scoop = actU < 0.32 ? eio(actU / 0.32) : 1.0;
+      const sx = actU >= 0.30 && actU < 0.56 ? lerp(0.18, -0.18, (actU - 0.30) / 0.26) : 0;
+      const sh = SR.wp(c.bone('RightArm'));
+      const tgt = actWorldTarget.clone().add(V(sx, actU >= 0.56 ? 0.22 * eout((actU - 0.56) / 0.25) : 0, 0));
+      const reach = sh.clone().add(tgt.sub(sh).clampLength(0.28, 0.78));
+      armIK(c, 'Right', Lw(c, -0.30, 1.05, 0.24).lerp(reach, scoop), dirW(c, -1, -0.25, 0.05));
+    } else if (curPose === 'carry' || activeHold === 'lantern' || activeHold === 'paint_bucket' || activeHold === 'briefcase') {
       armIK(c, 'Right', Lw(c, -0.26, 1.16 + Math.sin(t * 6.5 + c.phase) * 0.03, 0.40), dirW(c, -1, -0.25, -0.15));
       if (curPose === 'carry') {
         armIK(c, 'Left', Lw(c, 0.26, 1.16 + Math.sin(t * 6.5 + c.phase) * 0.03, 0.40), dirW(c, 1, -0.25, -0.15));
@@ -701,16 +709,26 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
             SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(0.24, 0.0, rec));
           }
         } else if (actName === 'pick_up') {
-          if (actU < 0.34) {
-            const grab = eio(actU / 0.34);
-            const downP = sh.clone().add(actWorldTarget.clone().sub(sh).clampLength(0.25, 0.76));
-            reach = Lw(c, -0.30, 1.05, 0.22).lerp(downP, grab);
-            SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.18 * grab);
+          // Two-handed barrel-top SCOOP sweep!
+          const shR = SR.wp(c.bone('RightArm'));
+          const downBase = shR.clone().add(actWorldTarget.clone().sub(shR).clampLength(0.25, 0.78));
+          if (actU < 0.28) {
+            const grab = eio(actU / 0.28);
+            reach = Lw(c, -0.34, 1.06, 0.22).lerp(downBase.clone().add(V(0.16, 0.08, 0)), grab);
+            armIK(c, 'Left', Lw(c, 0.34, 1.06, 0.22).lerp(downBase.clone().add(V(-0.18, 0.05, 0)), grab), dirW(c, 1, -0.25, 0.05));
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.14 * grab);
+          } else if (actU < 0.52) {
+            const sw = (actU - 0.28) / 0.24;
+            const arcX = lerp(0.18, -0.18, eio(sw));
+            const arcY = Math.sin(sw * Math.PI) * 0.05;
+            reach = downBase.clone().add(V(arcX, arcY, 0));
+            armIK(c, 'Left', downBase.clone().add(V(-arcX * 0.55 - 0.12, arcY, 0)), dirW(c, 1, -0.25, 0.05));
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.14);
           } else {
-            const lift = eout(clamp((actU - 0.34) / 0.32));
-            const downP = sh.clone().add(actWorldTarget.clone().sub(sh).clampLength(0.25, 0.76));
-            reach = downP.lerp(Lw(c, -0.52, 1.48, 0.30), lift);
-            SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(0.18, -0.06, lift));
+            const lift = eout(clamp((actU - 0.52) / 0.28));
+            reach = downBase.clone().lerp(Lw(c, -0.52, 1.48, 0.30), lift);
+            armIK(c, 'Left', downBase.clone().lerp(Lw(c, 0.38, 1.18, 0.24), lift), dirW(c, 1, -0.25, 0.05));
+            SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(0.14, -0.04, lift));
           }
         } else if (actName === 'drop') {
           if (actU < 0.36) {
@@ -740,16 +758,19 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
     }
   }
 
-  // Wider head tracking (±30°) + subtle vertical pitch + micro eye-dart life, even during movement
+  // Keep eyes & front face clearly readable toward the +Z camera!
   if (lookWorldTarget) {
     const hc = headC(c);
     const desiredYaw = yawTo(hc.x, hc.z, lookWorldTarget.x, lookWorldTarget.z);
-    const maxYaw = isMoving ? 0.34 : 0.56;
-    const microDart = Math.sin(t * 0.9 + c.phase * 4.1) * 0.045;
-    const relYaw = clamp(wrapAng(desiredYaw - c.root.rotation.y) + microDart, -maxYaw, maxYaw);
-    SR.rotWorld(c.bone('Head'), UP, relYaw * (isMoving ? 0.72 : 0.85));
+    const maxYaw = isMoving ? 0.34 : 0.48;
+    const microDart = Math.sin(t * 0.9 + c.phase * 4.1) * 0.035;
+    let relYaw = clamp(wrapAng(desiredYaw - c.root.rotation.y) + microDart, -maxYaw, maxYaw);
+    // Clamp total head orientation within ±46° of camera so faces are NEVER turned away!
+    const totalYaw = clamp(wrapAng(c.root.rotation.y + relYaw), -0.80, 0.80);
+    relYaw = totalYaw - c.root.rotation.y;
+    SR.rotWorld(c.bone('Head'), UP, relYaw * (isMoving ? 0.70 : 0.85));
     const hDist = Math.max(0.5, Math.hypot(lookWorldTarget.x - hc.x, lookWorldTarget.z - hc.z));
-    const pitch = clamp(Math.atan2(hc.y - lookWorldTarget.y, hDist), -0.16, 0.22);
+    const pitch = clamp(Math.atan2(hc.y - lookWorldTarget.y, hDist), -0.14, 0.18);
     if (Math.abs(pitch) > 0.015 && curPose !== 'nod') {
       SR.rotWorld(c.bone('Head'), LEFT(c), pitch * 0.65);
     }
@@ -1575,11 +1596,19 @@ function frame(t) {
           else if (curCoatCol) smashCol = '#' + curCoatCol.getHexString();
         }
       }
-      // Persistent pick_up hides the ground prop cleanly once grabbed (no duplicate coins!)
-      for (const [, apl] of Object.entries(sh.actorPlans || {})) {
+      // Persistent pick_up SCOOP: slide coins horizontally toward actor hand before hiding cleanly!
+      for (const [aid, apl] of Object.entries(sh.actorPlans || {})) {
         if (apl.action === 'pick_up' && apl.actionTarget === spec.id) {
-          const grabT = sh.t0 + Math.max(0.25, sh.dur * 0.34);
+          const scoopStart = sh.t0 + Math.max(0.18, sh.dur * 0.28);
+          const grabT = sh.t0 + Math.max(0.45, sh.dur * 0.52);
           if (t >= grabT) vis = false;
+          else if (t >= scoopStart && si === activeIdx && ACTORS.has(aid)) {
+            const sk = eio((t - scoopStart) / Math.max(0.12, grabT - scoopStart));
+            const heroObj = ACTORS.get(aid).root;
+            px = lerp(px, heroObj.position.x, sk * 0.72);
+            pz = lerp(pz, heroObj.position.z, sk * 0.72);
+            py += Math.sin(sk * Math.PI) * 0.14;
+          }
         }
         if (apl.action === 'slam_onto' && stackedOn && apl.actionTarget === p.stackParent) {
           slamStartT = sh.t0; slamDur = Math.max(0.6, sh.dur);
@@ -1787,7 +1816,7 @@ function frame(t) {
     c.root.updateMatrixWorld(true);
   }
 
-  // Optional facing override toward another actor or prop (biased 3/4 toward camera)
+  // Classic cartoon 3/4 staging: clamp non-walking actors to ±0.68 rad (±39°) toward the +Z camera!
   for (const [id, c] of ACTORS.entries()) {
     const info = posMap.get(id);
     if (!info.isMovingNow && info.pl.faceAt) {
@@ -1798,9 +1827,16 @@ function frame(t) {
         const o = PROPS.get(info.pl.faceAt).obj.position; tx = o.x; tz = o.z;
       }
       if (tx != null) {
-        let dest = yawTo(info.x, info.z, tx, tz);
-        if (Math.abs(dest) > 2.2) dest = Math.sign(dest || 1) * 1.65;
+        const rawDest = wrapAng(yawTo(info.x, info.z, tx, tz));
+        const dest = clamp(rawDest, -0.68, 0.68);
         info.ry = lerpAng(info.ry, dest, smooth(clamp(segRelT / 0.36)));
+        c.root.rotation.y = info.ry;
+        c.root.updateMatrixWorld(true);
+      }
+    } else if (!info.isMovingNow) {
+      const clampedRy = clamp(wrapAng(info.ry), -0.68, 0.68);
+      if (Math.abs(clampedRy - info.ry) > 0.02) {
+        info.ry = lerpAng(info.ry, clampedRy, smooth(clamp(segRelT / 0.36)));
         c.root.rotation.y = info.ry;
         c.root.updateMatrixWorld(true);
       }
@@ -1847,8 +1883,8 @@ function frame(t) {
         // Hide the coin stack in hand right as it slams onto the barrel!
         for (const [hk, hm] of c.holdPropCache.entries()) if (hk === activeHold) hm.visible = false;
       }
-      if (pl.action === 'pick_up' && activeHold && actionInfo.u < 0.34) {
-        // Hide held prop until the actor's hand actually grabs it off the barrel/ground!
+      if (pl.action === 'pick_up' && activeHold && actionInfo.u < 0.52) {
+        // Hide held prop until the actor's scooping sweep actually collects it off the barrel/ground!
         for (const [hk, hm] of c.holdPropCache.entries()) if (hk === activeHold) hm.visible = false;
       }
     }

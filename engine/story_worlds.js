@@ -493,109 +493,159 @@ function wrapCanvasText(g, text, x, y, maxW, lineH, maxLines = 2) {
   if (line && lines < maxLines) g.fillText(line, x, y + lines * lineH);
 }
 
+function drawVectorCheck(g, cx, cy, r, col) {
+  g.save(); g.strokeStyle = col; g.lineWidth = 10; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(cx - r * 0.65, cy + r * 0.05); g.lineTo(cx - r * 0.12, cy + r * 0.58); g.lineTo(cx + r * 0.72, cy - r * 0.52); g.stroke();
+  g.restore();
+}
+function drawVectorCross(g, cx, cy, r, col) {
+  g.save(); g.strokeStyle = col; g.lineWidth = 10; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(cx - r * 0.55, cy - r * 0.55); g.lineTo(cx + r * 0.55, cy + r * 0.55);
+  g.moveTo(cx + r * 0.55, cy - r * 0.55); g.lineTo(cx - r * 0.55, cy + r * 0.55); g.stroke();
+  g.restore();
+}
+function drawSketchTeapot(g, cx, cy, s, bodyCol, steamPower) {
+  g.save(); g.translate(cx, cy); g.scale(s, s);
+  // Spout
+  g.strokeStyle = '#201812'; g.fillStyle = bodyCol; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(30, 8); g.quadraticCurveTo(64, 4, 62, -26); g.lineTo(50, -24); g.quadraticCurveTo(48, -6, 26, -8); g.closePath(); g.fill(); g.stroke();
+  // D-handle
+  g.strokeStyle = bodyCol; g.lineWidth = 13;
+  g.beginPath(); g.arc(-32, 0, 22, Math.PI * 0.48, Math.PI * 1.52); g.stroke();
+  g.strokeStyle = '#201812'; g.lineWidth = 3.5;
+  g.beginPath(); g.arc(-32, 0, 28, Math.PI * 0.48, Math.PI * 1.52); g.stroke();
+  // Kettle body
+  g.fillStyle = bodyCol; g.strokeStyle = '#201812'; g.lineWidth = 5;
+  g.beginPath(); g.ellipse(0, 8, 38, 30, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  // Warm highlight crescent
+  g.strokeStyle = 'rgba(255,248,225,0.45)'; g.lineWidth = 5;
+  g.beginPath(); g.arc(-6, 4, 24, Math.PI * 1.05, Math.PI * 1.48); g.stroke();
+  // Lid + knob
+  g.fillStyle = bodyCol; g.strokeStyle = '#201812'; g.lineWidth = 4.5;
+  g.beginPath(); g.ellipse(0, -18, 22, 9, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#d4a24c'; g.beginPath(); g.arc(0, -28, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+  // Rising wavy steam chalk curls
+  const nWaves = steamPower > 0.6 ? 3 : 1;
+  g.strokeStyle = steamPower > 0.6 ? '#fef3c7' : 'rgba(248,242,226,0.55)';
+  g.lineWidth = steamPower > 0.6 ? 6 : 4; g.lineCap = 'round';
+  for (let i = 0; i < nWaves; i++) {
+    const ox = (i - (nWaves - 1) / 2) * 18;
+    const h = steamPower > 0.6 ? 48 : 26;
+    g.beginPath(); g.moveTo(ox, -42); g.bezierCurveTo(ox - 10, -42 - h * 0.35, ox + 12, -42 - h * 0.65, ox, -42 - h); g.stroke();
+  }
+  g.restore();
+}
+
 function drawDiagramCanvas(g, W, H, opts = {}) {
-  const accent = opts.accent || '#38bdf8';
+  const accent = opts.accent || '#fbbf24';
   const style = opts.style || 'cross_section';
   const labels = Array.isArray(opts.labels) ? opts.labels : [];
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0f172a'); bg.addColorStop(1, '#1e293b');
-  g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  // Subtle grid backdrop
-  g.strokeStyle = 'rgba(148,163,184,0.08)'; g.lineWidth = 1;
-  for (let x = 32; x < W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-  for (let y = 32; y < H; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-  // Header stripe
-  g.fillStyle = accent; g.fillRect(0, 0, W, 14);
-  g.fillStyle = '#f8fafc'; g.font = 'bold 34px Inter, sans-serif'; g.textAlign = 'left';
-  wrapCanvasText(g, opts.title || 'HOW IT WORKS', 30, 62, W - 60, 40, 2);
-  if (opts.subtitle) {
-    g.fillStyle = '#94a3b8'; g.font = '600 21px Inter, sans-serif';
-    wrapCanvasText(g, opts.subtitle, 30, 128, W - 60, 26, 2);
-  }
-  const cx = W * 0.5, cy = 368;
+  const isTeapot = String(opts.title || '').toLowerCase().includes('tea') || labels.some(l => String(l).toLowerCase().includes('tea'));
 
+  // Warm classroom chalkboard slate-green with soft chalk dust (NO dark AI neon SaaS card!)
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#224139'); bg.addColorStop(0.55, '#1d3730'); bg.addColorStop(1, '#172c26');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // Subtle chalk smudge patches
+  const sm = [[0.22, 0.30, 140], [0.74, 0.42, 165], [0.46, 0.72, 180]];
+  for (const [fx, fy, rad] of sm) {
+    const rg = g.createRadialGradient(W * fx, H * fy, 10, W * fx, H * fy, rad);
+    rg.addColorStop(0, 'rgba(255,250,235,0.065)'); rg.addColorStop(1, 'rgba(255,250,235,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+  // Wooden chalkboard outer border + chalk tray accent
+  g.strokeStyle = '#6f4526'; g.lineWidth = 22; g.strokeRect(11, 11, W - 22, H - 22);
+  g.strokeStyle = '#2d1a0d'; g.lineWidth = 5; g.strokeRect(22, 22, W - 44, H - 44);
+  // Little chalk sticks sitting on bottom ledge
+  g.fillStyle = '#f8f5ec'; g.fillRect(W * 0.14, H - 30, 48, 8);
+  g.fillStyle = '#fde68a'; g.fillRect(W * 0.28, H - 30, 32, 8);
+
+  // Hand-lettered chalk title
+  g.fillStyle = '#fff9ec'; g.font = 'bold 40px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
+  wrapCanvasText(g, (opts.title || 'HOW IT WORKS').toUpperCase(), W * 0.5, 86, W - 92, 44, 2);
+  // Hand-drawn chalk underline squiggle
+  g.strokeStyle = '#fde68a'; g.lineWidth = 5; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(W * 0.18, 114); g.quadraticCurveTo(W * 0.5, 122, W * 0.82, 112); g.stroke();
+  if (opts.subtitle) {
+    g.fillStyle = '#d9eadf'; g.font = '600 22px Inter, sans-serif';
+    wrapCanvasText(g, opts.subtitle, W * 0.5, 152, W - 88, 28, 2);
+  }
+
+  const cx = W * 0.5, cy = 378;
   if (style === 'cross_section') {
-    // Outer insulated dark shell -> air gap ring -> frosty core cutaway
-    g.fillStyle = '#1f2937'; g.strokeStyle = '#fb923c'; g.lineWidth = 7;
-    g.beginPath(); g.roundRect(cx - 148, cy - 138, 296, 276, 26); g.fill(); g.stroke();
-    // Air/canvas insulation band with bubbles
-    g.fillStyle = '#475569'; g.beginPath(); g.roundRect(cx - 116, cy - 108, 232, 216, 18); g.fill();
-    g.fillStyle = 'rgba(226,232,240,0.45)';
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      g.beginPath(); g.arc(cx + Math.cos(a) * 96, cy + Math.sin(a) * 86, 6 + (i % 2) * 3, 0, 7); g.fill();
-    }
-    // Cold crystalline inner core
-    const ig = g.createRadialGradient(cx - 20, cy - 20, 10, cx, cy, 98);
-    ig.addColorStop(0, '#e0f7ff'); ig.addColorStop(0.6, '#7dd3fc'); ig.addColorStop(1, '#0284c7');
-    g.fillStyle = ig; g.strokeStyle = '#ffffff'; g.lineWidth = 3;
-    g.beginPath(); g.roundRect(cx - 82, cy - 74, 164, 148, 14); g.fill(); g.stroke();
-    // Heat deflection arrows bouncing outside
-    g.strokeStyle = '#fb923c'; g.fillStyle = '#fb923c'; g.lineWidth = 6; g.lineCap = 'round';
+    g.fillStyle = '#3b424c'; g.strokeStyle = '#f7f1de'; g.lineWidth = 6;
+    g.beginPath(); g.roundRect(cx - 140, cy - 122, 280, 244, 22); g.fill(); g.stroke();
+    const ig = g.createRadialGradient(cx - 18, cy - 18, 10, cx, cy, 86);
+    ig.addColorStop(0, '#e6f9ff'); ig.addColorStop(1, '#38bdf8');
+    g.fillStyle = ig; g.strokeStyle = '#f7f1de'; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(cx - 82, cy - 72, 164, 144, 14); g.fill(); g.stroke();
+    g.strokeStyle = '#fbbf24'; g.lineWidth = 7; g.lineCap = 'round';
     for (const sx of [-1, 1]) {
-      g.beginPath(); g.moveTo(cx + sx * 212, cy - 58); g.lineTo(cx + sx * 164, cy - 14); g.lineTo(cx + sx * 212, cy + 32); g.stroke();
-      g.beginPath(); g.moveTo(cx + sx * 220, cy + 38); g.lineTo(cx + sx * 198, cy + 28); g.lineTo(cx + sx * 208, cy + 12); g.fill();
+      g.beginPath(); g.moveTo(cx + sx * 195, cy - 42); g.lineTo(cx + sx * 150, cy); g.lineTo(cx + sx * 195, cy + 42); g.stroke();
     }
-    // Leader labels
-    const l0 = labels[0] || 'OUTER SHELL', l1 = labels[1] || 'TRAPPED AIR', l2 = labels[2] || 'COLD CORE';
-    g.font = 'bold 20px Inter, sans-serif'; g.textAlign = 'center';
-    g.fillStyle = '#fdba74'; g.fillText(l0, cx, cy - 154);
-    g.fillStyle = '#e2e8f0'; g.fillText(l1, cx, cy + 166);
-    g.fillStyle = '#0f172a'; g.fillText(l2, cx, cy + 8);
+    const l0 = labels[0] || 'OUTER SHELL', l1 = labels[1] || 'COLD CORE';
+    g.font = 'bold 22px InterBlack, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#fde68a'; g.fillText(l0, cx, cy - 138);
+    g.fillStyle = '#172c26'; g.fillText(l1, cx, cy + 8);
   } else if (style === 'compare') {
     const l0 = labels[0] || 'BEFORE', l1 = labels[1] || 'AFTER';
-    const hasFooter = labels.length >= 3 && String(labels[2] || '').trim().length > 0;
-    const l2 = hasFooter ? String(labels[2]).trim() : '';
-    for (const [i, ox, col, sym, txt] of [[0, -118, '#ef4444', '✕', l0], [1, 118, '#22c55e', '✓', l1]]) {
-      g.fillStyle = 'rgba(255,255,255,0.06)'; g.strokeStyle = col; g.lineWidth = 5;
-      g.beginPath(); g.roundRect(cx + ox - 96, cy - 150, 192, 240, 20); g.fill(); g.stroke();
-      // Small swatch icon cleanly above the check/cross mark (zero overlap!)
-      if (i === 0) {
-        g.fillStyle = '#94a3b8'; g.beginPath(); g.roundRect(cx + ox - 44, cy - 124, 88, 34, 8); g.fill();
-      } else {
-        g.fillStyle = accent; g.beginPath(); g.roundRect(cx + ox - 44, cy - 124, 88, 34, 8); g.fill();
-      }
-      g.fillStyle = col; g.font = 'bold 68px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(sym, cx + ox, cy - 12);
-      g.fillStyle = '#f8fafc'; g.font = 'bold 22px Inter, sans-serif';
-      wrapCanvasText(g, txt, cx + ox, cy + 44, 170, 26, 2);
+    // Vertical chalk divider line
+    g.strokeStyle = 'rgba(255,249,236,0.42)'; g.lineWidth = 5; g.setLineDash([12, 10]);
+    g.beginPath(); g.moveTo(cx, cy - 148); g.lineTo(cx, cy + 125); g.stroke(); g.setLineDash([]);
+    if (isTeapot) {
+      drawSketchTeapot(g, cx - 112, cy - 22, 1.05, '#e8e5dc', 0.25);
+      drawSketchTeapot(g, cx + 112, cy - 22, 1.05, '#2b3847', 1.0);
+    } else {
+      g.fillStyle = '#f1efe8'; g.strokeStyle = '#1c1814'; g.lineWidth = 5;
+      g.beginPath(); g.roundRect(cx - 160, cy - 72, 96, 86, 10); g.fill(); g.stroke();
+      g.fillStyle = '#2b3847'; g.strokeStyle = '#fde68a'; g.lineWidth = 5;
+      g.beginPath(); g.roundRect(cx + 64, cy - 72, 96, 86, 10); g.fill(); g.stroke();
     }
-    if (hasFooter) {
-      g.fillStyle = accent; g.font = 'bold 22px Inter, sans-serif'; g.textAlign = 'center';
-      wrapCanvasText(g, l2, cx, H - 152, W - 72, 26, 2);
-    }
+    drawVectorCross(g, cx - 112, cy + 56, 20, '#f87171');
+    drawVectorCheck(g, cx + 112, cy + 56, 22, '#4ade80');
+    g.fillStyle = '#fff9ec'; g.font = 'bold 23px InterBlack, sans-serif'; g.textAlign = 'center';
+    wrapCanvasText(g, l0, cx - 112, cy + 112, 168, 26, 2);
+    wrapCanvasText(g, l1, cx + 112, cy + 112, 168, 26, 2);
   } else if (style === 'bars') {
     const barLabels = labels.length ? labels.slice(0, 4) : ['BARE', 'COATED'];
-    const barCols = ['#f87171', accent, '#facc15', '#34d399'];
+    const barCols = ['#f87171', '#fde68a', '#7dd3fc', '#4ade80'];
     const vals = barLabels.length === 2 ? [0.34, 0.90] : [0.35, 0.62, 0.88, 0.48];
-    const bw = Math.min(92, (W - 120) / barLabels.length - 18);
+    const bw = Math.min(92, (W - 140) / barLabels.length - 18);
     const startX = cx - (barLabels.length * (bw + 22) - 22) / 2;
-    g.strokeStyle = 'rgba(226,232,240,0.35)'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(46, cy + 128); g.lineTo(W - 46, cy + 128); g.stroke();
+    g.strokeStyle = '#f8f5ec'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(56, cy + 124); g.lineTo(W - 56, cy + 124); g.stroke();
     barLabels.forEach((lbl, idx) => {
-      const h = Math.round(vals[idx % vals.length] * 240);
+      const h = Math.round(vals[idx % vals.length] * 220);
       const bx = startX + idx * (bw + 22);
-      g.fillStyle = barCols[idx % barCols.length];
-      g.beginPath(); g.roundRect(bx, cy + 128 - h, bw, h, [12, 12, 0, 0]); g.fill();
-      g.fillStyle = '#f8fafc'; g.font = 'bold 20px Inter, sans-serif'; g.textAlign = 'center';
-      wrapCanvasText(g, lbl, bx + bw / 2, cy + 162, bw + 18, 24, 2);
+      g.fillStyle = barCols[idx % barCols.length]; g.strokeStyle = '#142620'; g.lineWidth = 4;
+      g.beginPath(); g.roundRect(bx, cy + 124 - h, bw, h, [10, 10, 0, 0]); g.fill(); g.stroke();
+      g.fillStyle = '#fff9ec'; g.font = 'bold 20px InterBlack, sans-serif'; g.textAlign = 'center';
+      wrapCanvasText(g, lbl, bx + bw / 2, cy + 158, bw + 18, 24, 2);
     });
   } else {
-    // 'arrows' flow diagram
-    const nodes = labels.length >= 2 ? labels.slice(0, 3) : ['HEAT IN', 'SHIELD', 'COOL INSIDE'];
-    const cols = ['#fb923c', '#94a3b8', accent];
+    // Warm illustrated flow chalk sketch (sun -> box -> night sky radiation waves!)
+    const nodes = labels.length >= 2 ? labels.slice(0, 3) : ['HEAT IN', 'HEAT OUT', 'DARK COOLS'];
+    // Small painted crate center + wavy chalk arrows (no generic SaaS boxes!)
+    const ys = [cy - 110, cy + 2, cy + 112];
+    const cols = ['#fb923c', '#7dd3fc', '#fde68a'];
+    // Sun icon on top-left & Moon on middle-right
+    g.fillStyle = '#facc15'; g.beginPath(); g.arc(cx - 160, ys[0], 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#bae6fd'; g.beginPath(); g.arc(cx + 158, ys[1], 20, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1d3730'; g.beginPath(); g.arc(cx + 166, ys[1] - 6, 16, 0, Math.PI * 2); g.fill();
     nodes.forEach((lbl, idx) => {
-      const ny = cy - 118 + idx * 124;
-      g.fillStyle = 'rgba(255,255,255,0.08)'; g.strokeStyle = cols[idx % cols.length]; g.lineWidth = 5;
-      g.beginPath(); g.roundRect(cx - 170, ny - 34, 340, 68, 18); g.fill(); g.stroke();
-      g.fillStyle = '#f8fafc'; g.font = 'bold 25px Inter, sans-serif'; g.textAlign = 'center';
-      wrapCanvasText(g, lbl, cx, ny + 8, 308, 28, 1);
+      const ny = ys[idx];
+      g.strokeStyle = cols[idx % cols.length]; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx - 118, ny + 22); g.quadraticCurveTo(cx, ny + 28, cx + 118, ny + 20); g.stroke();
+      g.fillStyle = '#fff9ec'; g.font = 'bold 28px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
+      wrapCanvasText(g, lbl.toUpperCase(), cx, ny + 8, 280, 30, 1);
       if (idx + 1 < nodes.length) {
-        g.fillStyle = accent; g.beginPath();
-        g.moveTo(cx - 14, ny + 40); g.lineTo(cx + 14, ny + 40); g.lineTo(cx, ny + 68); g.closePath(); g.fill();
+        // Hand-drawn wavy heat arrow downward
+        g.strokeStyle = '#fde68a'; g.lineWidth = 5;
+        g.beginPath(); g.moveTo(cx, ny + 30); g.quadraticCurveTo(cx + 12, ny + 44, cx - 6, ny + 56); g.quadraticCurveTo(cx - 14, ny + 64, cx, ny + 74); g.stroke();
+        g.fillStyle = '#fde68a'; g.beginPath(); g.moveTo(cx - 11, ny + 64); g.lineTo(cx + 11, ny + 64); g.lineTo(cx, ny + 80); g.closePath(); g.fill();
       }
     });
   }
-  g.strokeStyle = accent; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
 }
 
 export function makeDiagramBoard(opts = {}) {
@@ -1635,13 +1685,43 @@ export function buildStoryProp(kind, toon, color = '#d98a38') {
     addMesh(g, new THREE.CylinderGeometry(0.036, 0.046, 0.76, 10), hWood, 0, 0.38, 0);
     addMesh(g, new RoundedBoxGeometry(0.42, 0.18, 0.18, 2, 0.03), ironM, 0, 0.76, 0);
   } else if (kind === 'teapot') {
-    const potM = pbr(color, { rough: 0.26, metal: 0.14 });
+    // Charming enameled cartoon kettle: curved S-spout, solid joined D-handle, brass collar & lid knob!
+    const potHex = (!color || color === '#1e293b' || color === '#0f172a') ? '#34495e' : color;
+    const potM = pbr(potHex, { rough: 0.34, metal: 0.16 });
+    const brassM = pbr('#d4a24c', { rough: 0.30, metal: 0.72 });
+    const knobM = pbr('#8c5a30', { rough: 0.65, metal: 0.05 });
     g.userData.tintMats = [potM];
-    const prof = [[0, 0], [0.22, 0.02], [0.34, 0.20], [0.30, 0.40], [0.18, 0.48], [0.20, 0.52], [0.12, 0.555], [0, 0.565]].map(([r, y]) => new THREE.Vector2(r, y));
-    addMesh(g, new THREE.LatheGeometry(prof, 22), potM, 0, 0, 0);
-    addMesh(g, new THREE.SphereGeometry(0.055, 10, 8), potM, 0, 0.585, 0);
-    addMesh(g, new THREE.CylinderGeometry(0.045, 0.068, 0.32, 10), potM, 0.30, 0.32, 0, { rz: -0.78 });
-    addMesh(g, new THREE.TorusGeometry(0.18, 0.032, 8, 16, Math.PI * 1.15), potM, -0.26, 0.30, 0, { rz: Math.PI / 2 });
+    const prof = [
+      [0, 0], [0.24, 0.0], [0.28, 0.04], [0.36, 0.17], [0.37, 0.27],
+      [0.32, 0.38], [0.22, 0.45], [0.19, 0.47], [0, 0.47],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    addMesh(g, new THREE.LatheGeometry(prof, 28), potM, 0, 0, 0);
+    // Brass foot ring + lid collar
+    addMesh(g, new THREE.TorusGeometry(0.25, 0.018, 10, 26), brassM, 0, 0.025, 0, { rx: Math.PI / 2 });
+    addMesh(g, new THREE.TorusGeometry(0.20, 0.020, 10, 26), brassM, 0, 0.465, 0, { rx: Math.PI / 2 });
+    // Domed enameled lid + wood/brass finial knob
+    const lidProf = [[0, 0.56], [0.06, 0.555], [0.14, 0.525], [0.195, 0.475], [0.195, 0.465]].map(([r, y]) => new THREE.Vector2(r, y));
+    addMesh(g, new THREE.LatheGeometry(lidProf, 24), potM, 0, 0, 0);
+    addMesh(g, new THREE.CylinderGeometry(0.026, 0.032, 0.05, 10), brassM, 0, 0.57, 0);
+    addMesh(g, new THREE.SphereGeometry(0.052, 14, 12), knobM, 0, 0.615, 0);
+    // Curved S-bend spout joining smoothly into body
+    const spoutCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.28, 0.16, 0),
+      new THREE.Vector3(0.45, 0.21, 0),
+      new THREE.Vector3(0.50, 0.36, 0),
+      new THREE.Vector3(0.57, 0.43, 0),
+    ]);
+    addMesh(g, new THREE.TubeGeometry(spoutCurve, 18, 0.048, 12, false), potM, 0, 0, 0);
+    addMesh(g, new THREE.TorusGeometry(0.050, 0.010, 8, 16), brassM, 0.57, 0.43, 0, { rz: 0.72, ry: Math.PI / 2 });
+    // Solid curved D-handle joined cleanly at upper shoulder and lower belly
+    const handleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.27, 0.40, 0),
+      new THREE.Vector3(-0.48, 0.42, 0),
+      new THREE.Vector3(-0.52, 0.25, 0),
+      new THREE.Vector3(-0.46, 0.11, 0),
+      new THREE.Vector3(-0.29, 0.12, 0),
+    ]);
+    addMesh(g, new THREE.TubeGeometry(handleCurve, 20, 0.030, 10, false), knobM, 0, 0, 0);
   } else if (kind === 'cup') {
     const cupM = pbr(color, { rough: 0.28 });
     g.userData.tintMats = [cupM];
