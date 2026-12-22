@@ -642,7 +642,7 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
       const sx = actU >= 0.30 && actU < 0.56 ? lerp(0.18, -0.18, (actU - 0.30) / 0.26) : 0;
       const sh = SR.wp(c.bone('RightArm'));
       const tgt = actWorldTarget.clone().add(V(sx, actU >= 0.56 ? 0.22 * eout((actU - 0.56) / 0.25) : 0, 0));
-      const reach = sh.clone().add(tgt.sub(sh).clampLength(0.28, 0.78));
+      const reach = sh.clone().add(tgt.sub(sh).clampLength(0.28, 0.94));
       armIK(c, 'Right', Lw(c, -0.30, 1.05, 0.24).lerp(reach, scoop), dirW(c, -1, -0.25, 0.05));
     } else if (curPose === 'carry' || activeHold === 'lantern' || activeHold === 'paint_bucket' || activeHold === 'briefcase') {
       armIK(c, 'Right', Lw(c, -0.26, 1.16 + Math.sin(t * 6.5 + c.phase) * 0.03, 0.40), dirW(c, -1, -0.25, -0.15));
@@ -711,21 +711,21 @@ function applySmoothPose(c, curPose, prevPose, blendK, t, locoClip, locoPhase, p
         } else if (actName === 'pick_up') {
           // Two-handed barrel-top SCOOP sweep!
           const shR = SR.wp(c.bone('RightArm'));
-          const downBase = shR.clone().add(actWorldTarget.clone().sub(shR).clampLength(0.25, 0.78));
+          const downBase = shR.clone().add(actWorldTarget.clone().sub(shR).clampLength(0.25, 0.94));
           if (actU < 0.28) {
             const grab = eio(actU / 0.28);
             reach = Lw(c, -0.34, 1.06, 0.22).lerp(downBase.clone().add(V(0.16, 0.08, 0)), grab);
             armIK(c, 'Left', Lw(c, 0.34, 1.06, 0.22).lerp(downBase.clone().add(V(-0.18, 0.05, 0)), grab), dirW(c, 1, -0.25, 0.05));
             SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.14 * grab);
-          } else if (actU < 0.52) {
-            const sw = (actU - 0.28) / 0.24;
+          } else if (actU < 0.56) {
+            const sw = (actU - 0.28) / 0.28;
             const arcX = lerp(0.18, -0.18, eio(sw));
             const arcY = Math.sin(sw * Math.PI) * 0.05;
             reach = downBase.clone().add(V(arcX, arcY, 0));
             armIK(c, 'Left', downBase.clone().add(V(-arcX * 0.55 - 0.12, arcY, 0)), dirW(c, 1, -0.25, 0.05));
             SR.rotWorld(c.bone('Spine1'), LEFT(c), 0.14);
           } else {
-            const lift = eout(clamp((actU - 0.52) / 0.28));
+            const lift = eout(clamp((actU - 0.56) / 0.26));
             reach = downBase.clone().lerp(Lw(c, -0.52, 1.48, 0.30), lift);
             armIK(c, 'Left', downBase.clone().lerp(Lw(c, 0.38, 1.18, 0.24), lift), dirW(c, 1, -0.25, 0.05));
             SR.rotWorld(c.bone('Spine1'), LEFT(c), lerp(0.14, -0.04, lift));
@@ -1044,10 +1044,12 @@ function computeCamPose(seg, t, diagCenterWorld) {
     tgt = diagCenterWorld.clone().add(V(0, -0.22, 0));
     pos = V(diagCenterWorld.x, diagCenterWorld.y - 0.14, diagCenterWorld.z + d);
   } else if (preset === 'ecu_prop') {
-    const baseD = Math.max(2.65, (propEntry ? propEntry.horizR * 3.8 : 2.9)) * pk;
-    tgt = propPos.clone().add(V(0, propEntry?.stackParent ? -0.10 : 0.02, 0));
-    pos = V(propPos.x + 0.34, propPos.y + 0.56, propPos.z + baseD);
     fov = 38;
+    const pScale = propEntry ? (propEntry.spec.scale ?? 1) : 1;
+    const pWidth = propEntry ? Math.max(0.95, propEntry.horizR * pScale * 2.85) : 1.0;
+    const baseD = Math.min(5.6, Math.max(2.65, fitDist(pWidth, fov))) * pk;
+    tgt = propPos.clone().add(V(0, propEntry?.stackParent ? -0.10 : 0.04, 0));
+    pos = V(propPos.x + 0.34, propPos.y + 0.56, propPos.z + baseD);
     dof = [pos.distanceTo(tgt), 0.0075];
   } else if (preset === 'ecu_face') {
     const side = (actorA?.id === 'doubter' ? -0.24 : 0.24);
@@ -1087,10 +1089,10 @@ function computeCamPose(seg, t, diagCenterWorld) {
     fov = 42;
     dof = [pos.distanceTo(hcA), 0.0065];
   } else if (preset === 'two_shot') {
-    fov = 42;
-    const dist = Math.min(6.2, fitDist(activeSpan * 1.08, fov)) * pk;
+    fov = 44;
+    const dist = Math.min(9.8, fitDist(activeSpan * 1.15, fov)) * pk;
     tgt = activeMid.clone().add(V(0, -0.18, 0));
-    pos = V(activeMid.x + lerp(0.45, -0.42, uDrift), 1.52, activeMid.z + dist);
+    pos = V(activeMid.x + lerp(0.45, -0.42, uDrift), 1.56, activeMid.z + dist);
   } else if (preset === 'ots_actor') {
     // Keep 3/4 front bias so the target actor's face stays clear & readable (never side-profiled!)
     const sideSign = hcB.x >= hcA.x ? 1 : -1;
@@ -1118,11 +1120,11 @@ function computeCamPose(seg, t, diagCenterWorld) {
     dof = [pos.distanceTo(propPos), 0.0082];
   } else if (preset === 'whip_pan') {
     const w = glide(clamp(relT / Math.min(0.45, dur * 0.8)));
-    const dist = Math.min(5.8, Math.max(3.8, fitDist(activeSpan * 1.05, 42))) * pk;
+    const dist = Math.min(9.2, Math.max(4.0, fitDist(activeSpan * 1.10, 44))) * pk;
     tgt = hcA.clone().lerp(hcB, w).add(V(0, -0.16, 0));
-    pos = V(lerp(activeMid.x, tgt.x, w * 0.42), 1.54, Math.max(hcA.z, hcB.z) + dist);
+    pos = V(lerp(activeMid.x, tgt.x, w * 0.42), 1.56, Math.max(hcA.z, hcB.z) + dist);
     const whipPulse = (w > 0.04 && w < 0.94) ? Math.sin(w * Math.PI) : 0;
-    fov = 42 + whipPulse * 3.0;
+    fov = 44 + whipPulse * 3.0;
     roll = whipPulse * 0.04;
     dof = [pos.distanceTo(tgt), 0.0062];
   } else if (preset === 'dolly_zoom') {
@@ -1600,14 +1602,14 @@ function frame(t) {
       for (const [aid, apl] of Object.entries(sh.actorPlans || {})) {
         if (apl.action === 'pick_up' && apl.actionTarget === spec.id) {
           const scoopStart = sh.t0 + Math.max(0.18, sh.dur * 0.28);
-          const grabT = sh.t0 + Math.max(0.45, sh.dur * 0.52);
+          const grabT = sh.t0 + Math.max(0.45, sh.dur * 0.56);
           if (t >= grabT) vis = false;
           else if (t >= scoopStart && si === activeIdx && ACTORS.has(aid)) {
             const sk = eio((t - scoopStart) / Math.max(0.12, grabT - scoopStart));
             const heroObj = ACTORS.get(aid).root;
-            px = lerp(px, heroObj.position.x, sk * 0.72);
-            pz = lerp(pz, heroObj.position.z, sk * 0.72);
-            py += Math.sin(sk * Math.PI) * 0.14;
+            px = lerp(px, heroObj.position.x, sk * 0.85);
+            pz = lerp(pz, heroObj.position.z, sk * 0.85);
+            py += Math.sin(sk * Math.PI) * 0.16;
           }
         }
         if (apl.action === 'slam_onto' && stackedOn && apl.actionTarget === p.stackParent) {
@@ -1883,7 +1885,7 @@ function frame(t) {
         // Hide the coin stack in hand right as it slams onto the barrel!
         for (const [hk, hm] of c.holdPropCache.entries()) if (hk === activeHold) hm.visible = false;
       }
-      if (pl.action === 'pick_up' && activeHold && actionInfo.u < 0.52) {
+      if (pl.action === 'pick_up' && activeHold && actionInfo.u < 0.56) {
         // Hide held prop until the actor's scooping sweep actually collects it off the barrel/ground!
         for (const [hk, hm] of c.holdPropCache.entries()) if (hk === activeHold) hm.visible = false;
       }
