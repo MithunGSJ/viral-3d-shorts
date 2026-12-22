@@ -14,6 +14,7 @@ import argparse
 import datetime
 import json
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -361,7 +362,7 @@ class StoryLine(BaseModel):
 
 
 class StoryCard(BaseModel):
-    text: str = Field(description="Short ALL CAPS time/place stamp <= 22 chars e.g. 1924 · HARBOR, 2 HOURS LATER")
+    text: str = Field(description="Short ALL CAPS time/place stamp <= 22 chars e.g. '1912 · ROOFTOP', '3 HOURS LATER'")
     from_line: str
     to_line: str
     color: str = Field(description="High-contrast #RRGGBB hex like #facc15, #38bdf8, #ef4444")
@@ -398,7 +399,7 @@ class StoryPropSpec(BaseModel):
     x: float
     z: float
     scale: float
-    on_prop: str = Field(description="Optional support prop id (e.g. 'bet_barrel') to stack this prop ON TOP of, or empty string")
+    on_prop: str = Field(description="Optional support prop id from props[] to stack this prop ON TOP of, or empty string")
 
 
 class ShotActorAction(BaseModel):
@@ -411,7 +412,7 @@ class ShotActorAction(BaseModel):
     face_at: str = Field(description="Actor id or prop id to face, or empty string")
     point_at: str = Field(description="Actor id or prop id to point at, or empty string")
     action: ActionLit = Field(description="Physical verb choreography: none, slam_onto, paint_stroke, pick_up, or drop")
-    action_target: str = Field(description="Target prop id for action (e.g. bet_barrel for slam_onto, black_crate for paint_stroke, bet_coins for pick_up), or empty string")
+    action_target: str = Field(description="Target prop id from props[] for the action, or empty string")
     hold_prop: BeatHoldPropLit = Field(description="Keep existing, 'none' to drop, or prop kind to hold")
     lip_sync: bool
     bubble: Literal["none", "!", "?", "*", "i"]
@@ -815,6 +816,97 @@ def build_story_files(
     return script_obj, cards_obj, story_obj
 
 
+STORY_SEED_BANK: list[dict[str, str]] = [
+    {"mode": "history_weird", "world": "town_street", "seed": "A baker files tiny ridges around brass coins so thieves cannot shave metal off them without leaving proof."},
+    {"mode": "science_paradox", "world": "harbor_dock", "seed": "A dock engineer loads heavy stone ballast into an empty wooden cargo crate before a storm to keep the barge upright."},
+    {"mode": "survival_twist", "world": "forest_camp", "seed": "A scout burns green damp wood inside a shallow pit at dusk so wind sends a thin horizontal signal ring across the ridge."},
+    {"mode": "heist_irony", "world": "city_rooftop", "seed": "A locksmith bets a banker his brass clock will refuse to open the vault chest for ten straight minutes after midnight."},
+    {"mode": "history_weird", "world": "harbor_dock", "seed": "A lighthouse keeper shields only the side windows of a glowing lantern with wooden planks to double how far the beam reaches."},
+    {"mode": "science_paradox", "world": "workshop_lab", "seed": "A machinist chills a loose iron ring on an ice block before dropping it onto a hot anvil peg so it locks permanently."},
+    {"mode": "heist_irony", "world": "town_street", "seed": "A merchant places an extra copper coin underneath the heavy side of a rigged market scale to expose a cheat in front of the crowd."},
+    {"mode": "survival_twist", "world": "forest_camp", "seed": "A hiker hangs his shiny trophy lantern ten feet upwind of his camp crate to draw biting bugs away from the tent."},
+    {"mode": "science_paradox", "world": "city_rooftop", "seed": "A rooftop builder hangs a heavy iron anvil on a spring beam inside the tower frame to stop gale winds from swaying the roof."},
+    {"mode": "history_weird", "world": "workshop_lab", "seed": "A glassmaker drops molten beads from a flask into chilled buckets so the rounded bulb survives a hammer blow while the tail shatters."},
+    {"mode": "heist_irony", "world": "harbor_dock", "seed": "A customs inspector drops a wooden plank into a suspicious wine barrel; it floats too high, exposing a hidden gold chest underneath."},
+    {"mode": "what_if", "world": "city_rooftop", "seed": "Imagine your apartment alarm clock jumps back one hour every time a city storm trips the rooftop breaker—here is the hidden catch."},
+    {"mode": "science_paradox", "world": "town_street", "seed": "A street vendor wraps hot glass flasks in damp burlap sacks so desert wind cools the tea inside faster than sitting in shade."},
+    {"mode": "history_weird", "world": "desert_rail", "seed": "A telegraph clerk paints warning signposts bright yellow with jagged stripes so speeding night trains spot curves twice as early."},
+    {"mode": "survival_twist", "world": "harbor_dock", "seed": "A stranded sailor pours a single flask of lamp oil over foaming storm waves right beside his boat to calm breaking crests."},
+    {"mode": "heist_irony", "world": "workshop_lab", "seed": "A museum guard dusts chalk from a paint bucket around a priceless pedestal before leaving a fake trophy on top overnight."},
+    {"mode": "science_paradox", "world": "forest_camp", "seed": "A blacksmith heats two identical hammers—one resting on wet wood, one on coal—and explains why the hotter coal one still loses a race."},
+    {"mode": "what_if", "world": "desert_rail", "seed": "Imagine you try to carry a full sack of coins across a sagging wooden bridge plank—why walking in lockstep makes it snap faster."},
+    {"mode": "history_weird", "world": "city_rooftop", "seed": "A courier paints rooftop water tanks bright silver instead of white so the metal surface slows radiant loss overnight."},
+    {"mode": "survival_twist", "world": "desert_rail", "seed": "A stranded prospector stacks flat dark stones around a tin cup in thin noon sun to boil muddy water using trapped heat below."},
+    {"mode": "heist_irony", "world": "town_street", "seed": "A card sharp swaps a wooden briefcase for a heavier coin-filled duplicate right under the judge's nose during the applause."},
+    {"mode": "science_paradox", "world": "workshop_lab", "seed": "An apprentice drops a feather and a brass coin from a pedestal inside a sealed glass jar to settle a wild bar bet."},
+    {"mode": "history_weird", "world": "forest_camp", "seed": "A ranger builds a tiny rock wall behind a campfire ring so heat bounces straight forward into the shivering camp instead of the trees."},
+    {"mode": "what_if", "world": "harbor_dock", "seed": "Imagine you nail a heavy coin stack onto one side of a spinning wooden dock wheel—why it always slows down at the exact same spot."},
+]
+
+HERO_NAME_POOL = ["Mara", "Theo", "Nadia", "Bram", "Kira", "Devon", "Otis", "Tess", "Soren", "Lina", "Gabe", "Priya", "Jules", "Ren"]
+RIVAL_NAME_POOL = ["Vance", "Gordy", "Margo", "Hector", "Rory", "Clyde", "Betsy", "Dax", "Bruno", "Tessa", "Warden", "Sloane"]
+
+
+def load_avoid_titles(avoid_dir: str = "") -> list[str]:
+    """Collect previously generated story titles from Drive/output dir and local episodes/."""
+    titles: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: str) -> None:
+        t = re.sub(r"\s*\(Director v\d+(?:\.\d+)?\)\s*$", "", (raw or "").strip(), flags=re.I)
+        t = re.sub(r"\s*\(Gemini Narrator\)\s*$", "", t, flags=re.I)
+        t = re.sub(r"\s*\(v\d+[^)]*\)\s*$", "", t, flags=re.I)
+        t = re.sub(r"\s+", " ", t).strip()
+        key = t.lower()
+        if t and len(t) >= 6 and key not in seen:
+            seen.add(key)
+            titles.append(t)
+
+    if avoid_dir:
+        ad = Path(avoid_dir)
+        if ad.exists():
+            for ext in ("*.txt", "*.mp4"):
+                for fp in sorted(ad.glob(ext), key=lambda p: p.stat().st_mtime, reverse=True):
+                    _add(fp.stem)
+
+    if EPISODES_DIR.exists():
+        for sp in sorted(EPISODES_DIR.glob("*/script.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+            try:
+                data = json.loads(sp.read_text(encoding="utf-8"))
+                if data.get("category") == "RicksClips3000 Story" or sp.parent.name.startswith("demo-ricks"):
+                    _add(data.get("title", ""))
+            except Exception:
+                pass
+    return titles
+
+
+def pick_fresh_seed(mode: str, preferred_world: str, avoid_titles: list[str], used_seeds: set[str]) -> dict[str, str]:
+    rng = secrets.SystemRandom()
+    avoid_words = {
+        w for t in avoid_titles for w in re.findall(r"[a-z]{5,}", t.lower())
+        if w not in {"their", "would", "could", "about", "never", "under", "first", "every", "thing", "watch", "before", "after"}
+    }
+    pool = [s for s in STORY_SEED_BANK if s["seed"] not in used_seeds] or list(STORY_SEED_BANK)
+    if mode in ("history_weird", "what_if", "survival_twist", "heist_irony", "science_paradox"):
+        mp = [s for s in pool if s["mode"] == mode]
+        if mp:
+            pool = mp
+    if preferred_world in VALID_WORLDS:
+        wp = [s for s in pool if s["world"] == preferred_world]
+        if wp:
+            pool = wp
+
+    scored = []
+    for s in pool:
+        sw = set(re.findall(r"[a-z]{5,}", s["seed"].lower()))
+        overlap = len(sw & avoid_words)
+        scored.append((overlap, rng.random(), s))
+    scored.sort(key=lambda x: (x[0], x[1]))
+    chosen = dict(scored[0][2])
+    used_seeds.add(chosen["seed"])
+    return chosen
+
+
 def generate_story(
     client,
     types_mod,
@@ -826,10 +918,18 @@ def generate_story(
     date_prefix: str,
     pace_sec: float,
     idx: int,
+    avoid_titles: list[str] | None = None,
+    used_seeds: set[str] | None = None,
 ) -> dict:
+    rng = secrets.SystemRandom()
+    avoid_list = avoid_titles or []
+    seed_set = used_seeds if used_seeds is not None else set()
+    chosen_seed = None if topic else pick_fresh_seed(mode, preferred_world, avoid_list, seed_set)
+    effective_world = preferred_world if preferred_world in VALID_WORLDS else (chosen_seed["world"] if chosen_seed else "auto")
+
     world_rule = (
-        f"Set primary_world='{preferred_world}' and use purposeful lighting shifts across acts (day -> golden -> storm/night -> golden)."
-        if preferred_world in VALID_WORLDS
+        f"Set primary_world='{effective_world}' and use purposeful lighting shifts across acts (day -> golden -> storm/night -> golden)."
+        if effective_world in VALID_WORLDS
         else "Pick the BEST matching world(s) from town_street, desert_rail, harbor_dock, forest_camp, city_rooftop, workshop_lab — switch worlds if the analogy/reveal calls for a distinct setting!"
     )
     mode_desc = {
@@ -840,38 +940,63 @@ def generate_story(
         "science_paradox": "a counterintuitive everyday science or physics paradox wrapped in a tight funny story",
     }.get(mode, "an unforgettable paradox-driven story (odd real history, clever trick, survival hack, or science paradox)")
 
-    topic_line = f"Specific story premise requested: {topic}" if topic else f"Invent a fresh, original, irresistible story (#{idx + 1}) in the style of: {mode_desc}."
+    hero_pick = rng.choice(HERO_NAME_POOL)
+    rival_pick = rng.choice([n for n in RIVAL_NAME_POOL if n != hero_pick])
+    if topic:
+        topic_line = f"Specific story premise requested: {topic}"
+    else:
+        topic_line = (
+            f"Invent a BRAND-NEW, original story (#{idx + 1}) in the style of: {mode_desc}.\n"
+            f"REQUIRED SEED CONCEPT (build the whole story tightly around this fresh premise): {chosen_seed['seed']}\n"
+            f"Suggested fresh character names: hero='{hero_pick}', doubter='{rival_pick}'."
+        )
+
+    ban_block = ""
+    if avoid_list:
+        joined = "\n".join(f"- {t}" for t in avoid_list[:25])
+        ban_block = (
+            "\nALREADY PUBLISHED — DO NOT REPEAT, REMIX, OR REUSE THESE PREMISES, OBJECTS, OR NAMES:\n"
+            f"{joined}\n"
+            "- STRICTLY AVOID reusing black/white painted crates, ice-block cooling bets, iron roofs, or the name 'Sal'.\n"
+        )
+    elif not topic:
+        ban_block = (
+            "\nORIGINALITY RULE:\n"
+            "- STRICTLY AVOID clichés like painting crates/roofs black vs white for ice cooling, and do NOT use the name 'Sal'.\n"
+        )
+
     props_csv = ", ".join(VALID_PROPS)
     cams_csv = ", ".join(VALID_CAM_PRESETS)
 
     prompt = (
         "You are writing and directing a 9/10 viral 9:16 3D Animated Short in the style of @RicksClips3000.\n"
-        f"{topic_line}\n\n"
+        f"{topic_line}\n"
+        f"{ban_block}\n"
         "TIGHT VIRAL NARRATION FORMULA (50-60s at ~165-175 WPM, ~145-165 total spoken words, 9-10 lines):\n"
         "VOICE & STORYTELLING STYLE (critical — sound like a gripping storyteller, NOT a plot summary!):\n"
-        "- Write in **present tense** for immediacy ('It's 1938...', 'The foreman slams...', 'By midnight, the box drops...'), with crisp lean verbs and contractions.\n"
-        "- NO stacked adjectives or literary blurb prose (write 'a wooden crate', NOT 'a sun-baked crate'; 'noon in the desert yard', NOT 'under the brutal desert rail yard noon').\n"
+        "- Write in **present tense** for immediacy (e.g. 'It's 1909...', 'The rival drops...', 'By midnight, the trick flips...'), with crisp lean verbs and contractions.\n"
+        "- NO stacked adjectives or literary blurb prose (write 'a wooden chest', NOT 'a weather-beaten oaken chest').\n"
         "- Include 1 dry ironic contrast pair (like 'Luckily... / Unluckily...' or claim-vs-reality) and 1 direct viewer analogy ('Ever notice...?' / 'Picture holding...').\n"
-        "- **EXACT title-to-prop consistency:** The main object in `title` MUST be the exact same object named in `hook`/`esc1`/`pivot` and spawned in `props[]` (never title it 'Iron Roof' if the script says 'crate'!).\n\n"
+        "- **EXACT title-to-prop consistency:** The main object in `title` MUST be the exact same object named in `hook`/`esc1`/`pivot` and spawned in `props[]`.\n\n"
         "LINE-BY-LINE ARC:\n"
         "1. Line 1 (`hook`, speaker='narrator', <=14 words): Open mid-action with a shocking paradox stated as plain fact. NO intro, NO 'Hey guys', NO question.\n"
         "2. Lines 2-3 (`set`, `esc1`, speaker='narrator'): Vivid setting + named hero + explicit STAKES/BET (wager, prize, or wallet on the line) + odd physical action using ONLY props you spawn.\n"
-        "3. Line 4 (`mock`, speaker='doubter'): Short direct spoken taunt ONLY (NO 'The foreman roared,' wrapper).\n"
-        "4. Line 5 (`reply`, speaker='hero'): Short deadpan spoken reply ONLY (NO 'Sal said,' wrapper).\n"
+        "3. Line 4 (`mock`, speaker='doubter'): Short direct spoken taunt ONLY (NO 'he roared,' wrapper).\n"
+        "4. Line 5 (`reply`, speaker='hero'): Short deadpan spoken reply ONLY (NO 'she said,' wrapper).\n"
         "5. Line 6 (`esc2`, speaker='narrator'): Early signs look like the hero failed; tension climbs (`music_mood='tension'`).\n"
         "6. Line 7 (`wait`, speaker='narrator'): Sharp mystery reversal starting with 'Wait...' (`music_mood='dropout'`).\n"
         "7. Line 8 (`pivot`, speaker='narrator'): Starts with 'You see,' — reveal the TRUE mechanism clearly (`music_mood='reveal'`). ZERO retcons!\n"
         "8. Line 9 (`analogy`, speaker='narrator'): One scientifically ACCURATE everyday second-person analogy shown on a diagram board or prop comparison (`music_mood='reveal'`).\n"
-        "9. Line 10 (`end`, speaker='narrator'): Short ironic payoff collecting the bet set up earlier, echoing the hook to LOOP seamlessly back to frame 1! NO 'subscribe/follow'.\n\n"
+        "9. Line 10 (`end`, speaker='narrator'): Short ironic payoff collecting the stakes set up earlier, echoing the hook to LOOP seamlessly back to frame 1! NO 'subscribe/follow'.\n\n"
         "STRICT QUALITY RULES:\n"
         "- ZERO retcons or science contradictions (every detail in `pivot`/`analogy` MUST match `hook`/`esc1`/`esc2` physically!).\n"
-        "- ZERO repeated adjectives/long words inside the same line (never repeat 'blistering... blistering').\n"
+        "- ZERO repeated adjectives/long words inside the same line.\n"
         "- For `diagram.style='compare'`, put strictly **2 short labels** (left box vs right box, <=14 chars each) — never a 3rd dangling label.\n"
         "- ONLY mention objects that you actually spawn from the renderable prop list below (3-8 props):\n"
         f"  PROPS: {props_csv}\n"
-        "- Give characters chunky `hold_prop` items (e.g., paintbrush, hammer, teapot, cup, wallet, lantern, book) when acting!\n"
+        "- Give characters chunky `hold_prop` items matching the story scene when acting!\n"
         "- **LITERAL VERB-TO-ACTION RULE (CRITICAL):** Show every physical verb ON SCREEN:\n"
-        "  * Whenever an object sits ON another object (e.g. coins on a barrel, cup on a crate), set `on_prop='<support_prop_id>'` so it stacks on top cleanly (NEVER spawn two props at the same ground x,z!).\n"
+        "  * Whenever an object sits ON another object, set `on_prop='<support_prop_id>'` so it stacks on top cleanly (NEVER spawn two props at the same ground x,z!).\n"
         "  * If narration says 'slammed X on Y', give the actor `hold_prop`, `action='slam_onto'`, `action_target='<Y_id>'`, and put `X` with `on_prop='<Y_id>'`.\n"
         "  * If narration says 'painted X', give the actor `hold_prop='paintbrush'`, `action='paint_stroke'`, `action_target='<X_id>'`, plus `prop_color_to`.\n"
         "  * If narration says 'scooped/grabbed/picked up X', give the actor `action='pick_up'`, `action_target='<X_id>'`, and `hold_prop` matching `X`.\n"
@@ -883,7 +1008,7 @@ def generate_story(
         "- On `pivot` and/or `analogy`, set `diagram.show=true` with a crisp `style` (`cross_section`/`compare`/`bars`/`arrows`), short `title` (<=28 chars), `subtitle`, and 2-4 labels (<=16 chars), and trigger `show_diagram=true` / `cam_preset='diagram_board'` on the explaining beat!\n"
         "- Add 0-2 crisp `sfx_cues` per shot synced to `at_word` (e.g. `brush`, `steam`, `melt`, `bubbles`, `smash`, `crack`, `pour`, `coins`, `hammer`, `laugh`, `gasp`, `reveal`, `whoosh`, `pop`, `ding`, `thud`, `heartbeat`, `splash`).\n"
         "- Cast 3 characters (`hero`, `doubter`, `crowd1`) with bold contrasting shirt colors (`#RRGGBB`), varied patterns/hats/moust/glasses, spaced in `start_x` [-3.5, 3.5], `start_z` [-2.5, 2.5]. Give clean walking/pointing/reaction acting, `hop=true` on shocks, `glow=true` on `pivot`!\n"
-        "- Keep `cards` to 2-3 ultra-short stamps (<=20 chars, e.g. '1924 · HARBOR', '2 HOURS LATER').\n"
+        "- Keep `cards` to 2-3 ultra-short stamps (<=20 chars, e.g. '1912 · HARBOR', '2 HOURS LATER').\n"
     )
 
     feedback = ""
@@ -944,6 +1069,7 @@ def main() -> None:
     )
     ap.add_argument("--world", default="auto", choices=["auto", *VALID_WORLDS])
     ap.add_argument("--manifest", default="")
+    ap.add_argument("--avoid-dir", default="", help="Optional folder (e.g. Google Drive output dir) scanned for prior titles to avoid repeating")
     ap.add_argument("--pace", type=float, default=3.0)
     args = ap.parse_args()
 
@@ -958,8 +1084,12 @@ def main() -> None:
     today = datetime.datetime.now().strftime("%Y-%m-%d")
     count = max(1, min(3, args.count))
 
+    avoid_titles = load_avoid_titles(args.avoid_dir)
+    if avoid_titles:
+        print(f"Loaded {len(avoid_titles)} previous story title(s) to avoid repeating.", flush=True)
     print(f"Generating {count} Director v2 story Short(s) via Gemini ({args.model})...", flush=True)
     used_slugs: set[str] = set()
+    used_seeds: set[str] = set()
     generated: list[dict] = []
     for i in range(count):
         info = generate_story(
@@ -973,7 +1103,10 @@ def main() -> None:
             date_prefix=today,
             pace_sec=args.pace,
             idx=i,
+            avoid_titles=avoid_titles,
+            used_seeds=used_seeds,
         )
+        avoid_titles.insert(0, info["title"])
         generated.append(info)
         print(
             f"  -> [{i + 1}/{count}] {info['title']} | world={info['world']} | "
