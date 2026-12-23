@@ -430,7 +430,7 @@ export function makeContactAO(radius = 0.75, opacity = 0.38) {
   });
   const m = new THREE.Mesh(_aoGeo, mat);
   m.scale.setScalar(radius);
-  m.position.y = 0.012;
+  m.position.y = 0.018;
   m.renderOrder = 1;
   m.userData.baseOpacity = opacity;
   return m;
@@ -473,7 +473,7 @@ export function makeFeatheredPuddle(color = '#4eb8eb') {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   const m = new THREE.Mesh(_puddleGeo, mat);
-  m.position.y = 0.018;
+  m.position.y = 0.024;
   m.renderOrder = 2;
   return m;
 }
@@ -536,11 +536,46 @@ function drawSketchTeapot(g, cx, cy, s, bodyCol, steamPower) {
   g.restore();
 }
 
+function drawSketchCup(g, cx, cy, s, waterFrac, nCubes) {
+  g.save(); g.translate(cx, cy); g.scale(s, s);
+  // Glass cup silhouette
+  const topY = -66, botY = 62, topW = 48, botW = 36;
+  const wy = botY - (botY - topY) * waterFrac;
+  const wAt = y => botW + ((topW - botW) * (botY - y)) / (botY - topY);
+  const ww = wAt(wy);
+  // Water fill
+  g.fillStyle = 'rgba(56,189,248,0.62)';
+  g.beginPath(); g.moveTo(-ww + 3, wy); g.lineTo(ww - 3, wy); g.lineTo(botW - 3, botY - 3); g.lineTo(-botW + 3, botY - 3); g.closePath(); g.fill();
+  // Floating ice cubes straddling waterline
+  for (let i = 0; i < nCubes; i++) {
+    const ix = (i - (nCubes - 1) * 0.5) * 32;
+    g.fillStyle = '#e0f7ff'; g.strokeStyle = '#172c26'; g.lineWidth = 3.5;
+    g.beginPath(); g.roundRect(ix - 14, wy - 14, 28, 28, 4); g.fill(); g.stroke();
+  }
+  // Dashed waterline marker
+  g.strokeStyle = '#fde68a'; g.lineWidth = 3.5; g.setLineDash([7, 5]);
+  g.beginPath(); g.moveTo(-topW - 12, wy); g.lineTo(topW + 12, wy); g.stroke(); g.setLineDash([]);
+  // Glass outline + rim
+  g.strokeStyle = '#f8f5ec'; g.lineWidth = 5; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(-topW, topY); g.lineTo(-botW, botY); g.lineTo(botW, botY); g.lineTo(topW, topY); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(-topW + 10, topY + 12); g.lineTo(-botW + 8, botY - 12); g.stroke();
+  g.restore();
+}
+
 function drawDiagramCanvas(g, W, H, opts = {}) {
   const accent = opts.accent || '#fbbf24';
   const style = opts.style || 'cross_section';
   const labels = Array.isArray(opts.labels) ? opts.labels : [];
-  const isTeapot = String(opts.title || '').toLowerCase().includes('tea') || labels.some(l => String(l).toLowerCase().includes('tea'));
+  const allTxt = `${opts.title || ''} ${opts.subtitle || ''} ${labels.join(' ')}`.toLowerCase();
+  const isTeapot = /\btea(pot|kettle)?\b|\bkettle\b/.test(allTxt);
+  const isCupWater = /\b(cup|glass|iced|drink|mug|soda|cubes?)\b/.test(allTxt);
+  const isFloatIce = /\b(float|floating|displac|buoy|overflow|waterline|barrel)\b/.test(allTxt);
+  const isCoatShell = /\b(coat|paint|charcoal|insulat|black|shell|crust|core|wrapped)\b/.test(allTxt);
+  const isSkyHeat = /\b(sun|moon|day|night|solar|radiat|sky|cool|heat)\b/.test(allTxt);
+  const hasContrast = /\b(wrong|bad|lose|fail|slow|guess|bare|before|old|myth|vs)\b/.test(allTxt)
+    && /\b(right|good|win|fast|straight|after|new|fact|real|coat|dark)\b/.test(allTxt);
+  const isEqual = /\b(same|equal|never\s+rises?|dead\s+even|flat|unchanged|exact)\b/.test(allTxt);
 
   // Warm classroom chalkboard slate-green with soft chalk dust (NO dark AI neon SaaS card!)
   const bg = g.createLinearGradient(0, 0, 0, H);
@@ -553,12 +588,9 @@ function drawDiagramCanvas(g, W, H, opts = {}) {
     rg.addColorStop(0, 'rgba(255,250,235,0.065)'); rg.addColorStop(1, 'rgba(255,250,235,0)');
     g.fillStyle = rg; g.fillRect(0, 0, W, H);
   }
-  // Wooden chalkboard outer border + chalk tray accent
+  // Wooden chalkboard outer border (no stray chalk dashes near caption zone!)
   g.strokeStyle = '#6f4526'; g.lineWidth = 22; g.strokeRect(11, 11, W - 22, H - 22);
   g.strokeStyle = '#2d1a0d'; g.lineWidth = 5; g.strokeRect(22, 22, W - 44, H - 44);
-  // Little chalk sticks sitting on bottom ledge
-  g.fillStyle = '#f8f5ec'; g.fillRect(W * 0.14, H - 30, 48, 8);
-  g.fillStyle = '#fde68a'; g.fillRect(W * 0.28, H - 30, 32, 8);
 
   // Hand-lettered chalk title
   g.fillStyle = '#fff9ec'; g.font = 'bold 40px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
@@ -571,75 +603,127 @@ function drawDiagramCanvas(g, W, H, opts = {}) {
     wrapCanvasText(g, opts.subtitle, W * 0.5, 152, W - 88, 28, 2);
   }
 
-  const cx = W * 0.5, cy = 378;
+  const cx = W * 0.5, cy = 352;
   if (style === 'cross_section') {
-    g.fillStyle = '#3b424c'; g.strokeStyle = '#f7f1de'; g.lineWidth = 6;
-    g.beginPath(); g.roundRect(cx - 140, cy - 122, 280, 244, 22); g.fill(); g.stroke();
-    const ig = g.createRadialGradient(cx - 18, cy - 18, 10, cx, cy, 86);
-    ig.addColorStop(0, '#e6f9ff'); ig.addColorStop(1, '#38bdf8');
-    g.fillStyle = ig; g.strokeStyle = '#f7f1de'; g.lineWidth = 4;
-    g.beginPath(); g.roundRect(cx - 82, cy - 72, 164, 144, 14); g.fill(); g.stroke();
-    g.strokeStyle = '#fbbf24'; g.lineWidth = 7; g.lineCap = 'round';
-    for (const sx of [-1, 1]) {
-      g.beginPath(); g.moveTo(cx + sx * 195, cy - 42); g.lineTo(cx + sx * 150, cy); g.lineTo(cx + sx * 195, cy + 42); g.stroke();
+    if (isFloatIce) {
+      // Water-tank displacement cutaway (NOT the coated ice crate!)
+      const tw = 240, th = 210, x0 = cx - tw * 0.5, y0 = cy - 95;
+      const wl = y0 + 52;
+      g.fillStyle = 'rgba(56,189,248,0.52)';
+      g.fillRect(x0 + 6, wl, tw - 12, th - (wl - y0) - 6);
+      // Floating ice straddling waterline
+      g.fillStyle = '#e0f7ff'; g.strokeStyle = '#f8f5ec'; g.lineWidth = 4;
+      g.beginPath(); g.roundRect(cx - 56, wl - 42, 112, 118, 10); g.fill(); g.stroke();
+      // Dashed submerged displaced zone + arrows
+      g.strokeStyle = '#fde68a'; g.lineWidth = 4; g.setLineDash([8, 6]);
+      g.strokeRect(cx - 52, wl + 2, 104, 70); g.setLineDash([]);
+      g.beginPath(); g.moveTo(x0 - 20, wl); g.lineTo(x0 + tw + 20, wl); g.stroke();
+      // Tank walls
+      g.strokeStyle = '#f8f5ec'; g.lineWidth = 7;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0, y0 + th); g.lineTo(x0 + tw, y0 + th); g.lineTo(x0 + tw, y0); g.stroke();
+      const l0 = labels[0] || 'WATER LEVEL', l1 = labels[1] || 'DISPLACED VOLUME';
+      g.font = 'bold 21px InterBlack, sans-serif'; g.textAlign = 'center';
+      g.fillStyle = '#fde68a'; wrapCanvasText(g, l0, cx, y0 - 24, W - 96, 24, 1);
+      g.fillStyle = '#172c26'; wrapCanvasText(g, l1, cx, wl + 44, 102, 22, 2);
+      g.fillStyle = '#fff9ec'; wrapCanvasText(g, labels[2] || 'EXACT SAME LEVEL', cx, y0 + th + 36, W - 96, 24, 1);
+    } else if (isCoatShell) {
+      g.fillStyle = '#3b424c'; g.strokeStyle = '#f7f1de'; g.lineWidth = 6;
+      g.beginPath(); g.roundRect(cx - 140, cy - 116, 280, 232, 22); g.fill(); g.stroke();
+      const ig = g.createRadialGradient(cx - 18, cy - 18, 10, cx, cy, 86);
+      ig.addColorStop(0, '#e6f9ff'); ig.addColorStop(1, '#38bdf8');
+      g.fillStyle = ig; g.strokeStyle = '#f7f1de'; g.lineWidth = 4;
+      g.beginPath(); g.roundRect(cx - 82, cy - 68, 164, 136, 14); g.fill(); g.stroke();
+      g.strokeStyle = '#fbbf24'; g.lineWidth = 7; g.lineCap = 'round';
+      for (const sx of [-1, 1]) {
+        g.beginPath(); g.moveTo(cx + sx * 192, cy - 38); g.lineTo(cx + sx * 150, cy); g.lineTo(cx + sx * 192, cy + 38); g.stroke();
+      }
+      const l0 = labels[0] || 'OUTER LAYER', l1 = labels[1] || 'INNER PART';
+      g.font = 'bold 22px InterBlack, sans-serif'; g.textAlign = 'center';
+      g.fillStyle = '#fde68a'; g.fillText(l0, cx, cy - 134);
+      g.fillStyle = '#172c26'; g.fillText(l1, cx, cy + 8);
+    } else {
+      // Generic circular cutaway diagram (zero dark-crate recycling!)
+      g.fillStyle = 'rgba(253,230,138,0.18)'; g.strokeStyle = accent; g.lineWidth = 7;
+      g.beginPath(); g.arc(cx, cy, 128, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#2d5a4f'; g.strokeStyle = '#f8f5ec'; g.lineWidth = 5;
+      g.beginPath(); g.arc(cx, cy, 74, 0, Math.PI * 2); g.fill(); g.stroke();
+      const l0 = labels[0] || 'OUTER LAYER', l1 = labels[1] || 'CORE';
+      g.font = 'bold 22px InterBlack, sans-serif'; g.textAlign = 'center';
+      g.fillStyle = '#fde68a'; wrapCanvasText(g, l0, cx, cy - 144, W - 96, 24, 1);
+      g.fillStyle = '#fff9ec'; wrapCanvasText(g, l1, cx, cy + 8, 130, 24, 2);
+      if (labels[2]) {
+        g.fillStyle = '#bae6fd'; wrapCanvasText(g, labels[2], cx, cy + 162, W - 96, 24, 1);
+      }
     }
-    const l0 = labels[0] || 'OUTER SHELL', l1 = labels[1] || 'COLD CORE';
-    g.font = 'bold 22px InterBlack, sans-serif'; g.textAlign = 'center';
-    g.fillStyle = '#fde68a'; g.fillText(l0, cx, cy - 138);
-    g.fillStyle = '#172c26'; g.fillText(l1, cx, cy + 8);
   } else if (style === 'compare') {
     const l0 = labels[0] || 'BEFORE', l1 = labels[1] || 'AFTER';
     // Vertical chalk divider line
-    g.strokeStyle = 'rgba(255,249,236,0.42)'; g.lineWidth = 5; g.setLineDash([12, 10]);
-    g.beginPath(); g.moveTo(cx, cy - 148); g.lineTo(cx, cy + 125); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = 'rgba(255,249,236,0.38)'; g.lineWidth = 4; g.setLineDash([12, 10]);
+    g.beginPath(); g.moveTo(cx, cy - 132); g.lineTo(cx, cy + 124); g.stroke(); g.setLineDash([]);
     if (isTeapot) {
-      drawSketchTeapot(g, cx - 112, cy - 22, 1.05, '#e8e5dc', 0.25);
-      drawSketchTeapot(g, cx + 112, cy - 22, 1.05, '#2b3847', 1.0);
+      drawSketchTeapot(g, cx - 112, cy - 18, 1.05, '#e8e5dc', 0.25);
+      drawSketchTeapot(g, cx + 112, cy - 18, 1.05, '#2b3847', 1.0);
+    } else if (isCupWater) {
+      drawSketchCup(g, cx - 112, cy - 20, 1.0, 0.72, 2);
+      drawSketchCup(g, cx + 112, cy - 20, 1.0, 0.72, 0);
     } else {
-      g.fillStyle = '#f1efe8'; g.strokeStyle = '#1c1814'; g.lineWidth = 5;
-      g.beginPath(); g.roundRect(cx - 160, cy - 72, 96, 86, 10); g.fill(); g.stroke();
-      g.fillStyle = '#2b3847'; g.strokeStyle = '#fde68a'; g.lineWidth = 5;
-      g.beginPath(); g.roundRect(cx + 64, cy - 72, 96, 86, 10); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(248,245,236,0.16)'; g.strokeStyle = '#f8f5ec'; g.lineWidth = 5;
+      g.beginPath(); g.roundRect(cx - 168, cy - 78, 112, 96, 14); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(253,230,138,0.22)'; g.strokeStyle = accent; g.lineWidth = 5;
+      g.beginPath(); g.roundRect(cx + 56, cy - 78, 112, 96, 14); g.fill(); g.stroke();
+      g.fillStyle = '#fff9ec'; g.font = 'bold 40px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
+      g.fillText('1', cx - 112, cy - 16);
+      g.fillText('2', cx + 112, cy - 16);
     }
-    drawVectorCross(g, cx - 112, cy + 56, 20, '#f87171');
-    drawVectorCheck(g, cx + 112, cy + 56, 22, '#4ade80');
+    if (hasContrast && !isEqual) {
+      drawVectorCross(g, cx - 112, cy + 62, 18, '#f87171');
+      drawVectorCheck(g, cx + 112, cy + 62, 20, '#4ade80');
+    } else {
+      g.fillStyle = '#fde68a'; g.font = 'bold 42px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
+      g.fillText(isEqual ? '=' : '→', cx, cy + 12);
+    }
     g.fillStyle = '#fff9ec'; g.font = 'bold 23px InterBlack, sans-serif'; g.textAlign = 'center';
-    wrapCanvasText(g, l0, cx - 112, cy + 112, 168, 26, 2);
-    wrapCanvasText(g, l1, cx + 112, cy + 112, 168, 26, 2);
+    wrapCanvasText(g, l0, cx - 112, cy + 108, 174, 26, 2);
+    wrapCanvasText(g, l1, cx + 112, cy + 108, 174, 26, 2);
   } else if (style === 'bars') {
-    const barLabels = labels.length ? labels.slice(0, 4) : ['BARE', 'COATED'];
+    const barLabels = labels.length ? labels.slice(0, 4) : ['LOW', 'HIGH'];
     const barCols = ['#f87171', '#fde68a', '#7dd3fc', '#4ade80'];
     const vals = barLabels.length === 2 ? [0.34, 0.90] : [0.35, 0.62, 0.88, 0.48];
     const bw = Math.min(92, (W - 140) / barLabels.length - 18);
     const startX = cx - (barLabels.length * (bw + 22) - 22) / 2;
     g.strokeStyle = '#f8f5ec'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(56, cy + 124); g.lineTo(W - 56, cy + 124); g.stroke();
+    g.beginPath(); g.moveTo(56, cy + 116); g.lineTo(W - 56, cy + 116); g.stroke();
     barLabels.forEach((lbl, idx) => {
-      const h = Math.round(vals[idx % vals.length] * 220);
+      const h = Math.round(vals[idx % vals.length] * 210);
       const bx = startX + idx * (bw + 22);
       g.fillStyle = barCols[idx % barCols.length]; g.strokeStyle = '#142620'; g.lineWidth = 4;
-      g.beginPath(); g.roundRect(bx, cy + 124 - h, bw, h, [10, 10, 0, 0]); g.fill(); g.stroke();
+      g.beginPath(); g.roundRect(bx, cy + 116 - h, bw, h, [10, 10, 0, 0]); g.fill(); g.stroke();
       g.fillStyle = '#fff9ec'; g.font = 'bold 20px InterBlack, sans-serif'; g.textAlign = 'center';
-      wrapCanvasText(g, lbl, bx + bw / 2, cy + 158, bw + 18, 24, 2);
+      wrapCanvasText(g, lbl, bx + bw / 2, cy + 150, bw + 18, 24, 2);
     });
   } else {
-    // Warm illustrated flow chalk sketch (sun -> box -> night sky radiation waves!)
-    const nodes = labels.length >= 2 ? labels.slice(0, 3) : ['HEAT IN', 'HEAT OUT', 'DARK COOLS'];
-    // Small painted crate center + wavy chalk arrows (no generic SaaS boxes!)
-    const ys = [cy - 110, cy + 2, cy + 112];
+    // Clean illustrated chalk flow steps (sun/moon icons only when text is about sky/heat!)
+    const nodes = labels.length >= 2 ? labels.slice(0, 3) : ['STEP ONE', 'STEP TWO', 'RESULT'];
+    const ys = [cy - 102, cy + 6, cy + 114];
     const cols = ['#fb923c', '#7dd3fc', '#fde68a'];
-    // Sun icon on top-left & Moon on middle-right
-    g.fillStyle = '#facc15'; g.beginPath(); g.arc(cx - 160, ys[0], 22, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#bae6fd'; g.beginPath(); g.arc(cx + 158, ys[1], 20, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1d3730'; g.beginPath(); g.arc(cx + 166, ys[1] - 6, 16, 0, Math.PI * 2); g.fill();
+    if (isSkyHeat) {
+      g.fillStyle = '#facc15'; g.beginPath(); g.arc(cx - 166, ys[0], 20, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#bae6fd'; g.beginPath(); g.arc(cx + 164, ys[1], 19, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1d3730'; g.beginPath(); g.arc(cx + 172, ys[1] - 6, 15, 0, Math.PI * 2); g.fill();
+    }
     nodes.forEach((lbl, idx) => {
       const ny = ys[idx];
+      if (!isSkyHeat) {
+        g.fillStyle = cols[idx % cols.length];
+        g.beginPath(); g.arc(cx - 156, ny - 2, 20, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#172c26'; g.font = 'bold 24px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
+        g.fillText(String(idx + 1), cx - 156, ny + 6);
+      }
       g.strokeStyle = cols[idx % cols.length]; g.lineWidth = 5; g.lineCap = 'round';
       g.beginPath(); g.moveTo(cx - 118, ny + 22); g.quadraticCurveTo(cx, ny + 28, cx + 118, ny + 20); g.stroke();
       g.fillStyle = '#fff9ec'; g.font = 'bold 28px Anton, InterBlack, sans-serif'; g.textAlign = 'center';
-      wrapCanvasText(g, lbl.toUpperCase(), cx, ny + 8, 280, 30, 1);
+      wrapCanvasText(g, lbl.toUpperCase(), cx + (isSkyHeat ? 0 : 12), ny + 8, 268, 30, 1);
       if (idx + 1 < nodes.length) {
-        // Hand-drawn wavy heat arrow downward
         g.strokeStyle = '#fde68a'; g.lineWidth = 5;
         g.beginPath(); g.moveTo(cx, ny + 30); g.quadraticCurveTo(cx + 12, ny + 44, cx - 6, ny + 56); g.quadraticCurveTo(cx - 14, ny + 64, cx, ny + 74); g.stroke();
         g.fillStyle = '#fde68a'; g.beginPath(); g.moveTo(cx - 11, ny + 64); g.lineTo(cx + 11, ny + 64); g.lineTo(cx, ny + 80); g.closePath(); g.fill();
@@ -1318,7 +1402,7 @@ function buildForestCamp() {
   const woodTx = getTexPair('wood_planks', 2, 1);
 
   addMesh(g, new THREE.PlaneGeometry(240, 240), pbr('#ffffff', { map: grassTx.map, bumpMap: grassTx.bump, bumpScale: 0.04, rough: 0.94 }), 0, 0, -10, { rx: -Math.PI / 2, cast: false });
-  addMesh(g, new THREE.CircleGeometry(6.8, 32), pbr('#b38f62', { map: sandTx.map, rough: 0.96 }), 0, 0.012, -1.2, { rx: -Math.PI / 2, cast: false });
+  addMesh(g, new THREE.CircleGeometry(6.8, 32), pbr('#b38f62', { map: sandTx.map, rough: 0.96 }), 0, 0.004, -1.2, { rx: -Math.PI / 2, cast: false });
 
   const trees = [];
   for (let i = 0; i < 42; i++) {
@@ -1349,7 +1433,7 @@ function buildForestCamp() {
   addMesh(tent, new THREE.BoxGeometry(0.9, 1.25, 0.12), pbr('#261a12', { rough: 0.95 }), 0, 0.62, 1.35, { cast: false });
   g.add(tent);
 
-  const fire = new THREE.Group(); fire.position.set(0, 0, -5.6);
+  const fire = new THREE.Group(); fire.position.set(-2.9, 0, -7.8);
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2;
     addMesh(fire, new THREE.DodecahedronGeometry(0.19), pbr('#736f69', { rough: 0.92 }), Math.cos(a) * 0.46, 0.12, Math.sin(a) * 0.46);
@@ -1364,7 +1448,7 @@ function buildForestCamp() {
   fireLight.position.set(0, 1.2, 0); fire.add(fireLight);
   g.add(fire);
 
-  addMesh(g, new THREE.CylinderGeometry(0.24, 0.24, 2.25, 10), pbr('#6e492e', { map: woodTx.map, rough: 0.86 }), 2.8, 0.24, -6.2, { rz: Math.PI / 2, ry: 0.4 });
+  addMesh(g, new THREE.CylinderGeometry(0.22, 0.22, 2.25, 10), pbr('#6e492e', { map: woodTx.map, rough: 0.86 }), 4.1, 0.22, -8.8, { rz: Math.PI / 2, ry: 0.22 });
   // Foreground framing trunk edge
   addMesh(g, new THREE.CylinderGeometry(0.32, 0.42, 4.5, 9), pbr('#5b3b24', { map: woodTx.map, rough: 0.92 }), -4.9, 2.2, 6.5);
 
@@ -1383,7 +1467,7 @@ function buildForestCamp() {
       fireLight.intensity = 4.2 + Math.sin(t * 11) * 0.8;
       smokes.forEach((s, i) => {
         const ph = ((t * 0.45 + i / 8) % 1);
-        s.position.set(Math.sin(t + i) * 0.28, 0.8 + ph * 4.5, -5.6);
+        s.position.set(-2.9 + Math.sin(t + i) * 0.28, 0.8 + ph * 4.5, -7.8);
         s.scale.setScalar(0.6 + ph * 2.2);
         s.material.opacity = 0.38 * (1 - ph);
       });
@@ -1570,6 +1654,24 @@ export function buildStoryProp(kind, toon, color = '#d98a38') {
     g.userData.tintMats = [bm];
     addMesh(g, new THREE.CylinderGeometry(0.42, 0.39, 1.12, 16), bm, 0, 0.56, 0);
     for (const ry of [0.20, 0.90]) addMesh(g, new THREE.TorusGeometry(0.42, 0.035, 8, 20), ironM, 0, ry, 0, { rx: Math.PI / 2 });
+    // Optional open water-barrel collar & surface (hidden unless an ice_block floats in this barrel!)
+    const collarMat = pbr(color, { map: woodTx.map, rough: 0.78, side: THREE.DoubleSide });
+    const rimCollar = addMesh(g, new THREE.CylinderGeometry(0.425, 0.42, 0.16, 18, 1, true), collarMat, 0, 1.18, 0);
+    const rimLip = addMesh(g, new THREE.TorusGeometry(0.415, 0.026, 8, 22), ironM, 0, 1.255, 0, { rx: Math.PI / 2 });
+    const innerWell = addMesh(g, new THREE.CircleGeometry(0.405, 22), pbr('#1c3c52', { rough: 0.9 }), 0, 1.132, 0, { rx: -Math.PI / 2, cast: false });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: '#4eb8eb', map: getTexPair('water', 1, 1).map,
+      roughness: 0.10, metalness: 0.14, transparent: true, opacity: 0.80,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    const waterTop = addMesh(g, new THREE.CircleGeometry(0.40, 22), waterMat, 0, 1.21, 0, { rx: -Math.PI / 2, cast: false });
+    waterTop.renderOrder = 2;
+    const waterParts = [rimCollar, rimLip, innerWell, waterTop];
+    waterParts.forEach(m => { m.visible = false; });
+    g.userData.waterParts = waterParts;
+    g.userData.waterLineY = 1.21;
+    g.userData.closedHeight = 1.12;
+    g.userData.tintMats.push(collarMat);
   } else if (kind === 'coin_stack') {
     g.userData.tintMats = [goldM];
     const stacks = [[-0.24, -0.06, 5], [0.2, -0.14, 3], [0.06, 0.2, 4]];

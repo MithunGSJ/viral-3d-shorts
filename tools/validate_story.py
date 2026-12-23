@@ -153,8 +153,32 @@ STOPWORDS = {
     "there", "their", "about", "which", "would", "could", "should", "where",
     "while", "after", "before", "under", "through", "between", "straight",
     "across", "other", "every", "never", "still", "first", "second", "third",
-    "block", "blocks", "water", "black", "white", "light", "lantern", "harbor",
+    "water", "black", "white", "light",
 }
+
+
+def _norm_tok(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+def _word_in_vo(target: str, vo: str) -> bool:
+    tokens = [_norm_tok(t) for t in str(target or "").split() if _norm_tok(t)]
+    if not tokens:
+        return True
+    vo_tokens = [_norm_tok(t) for t in str(vo or "").split() if _norm_tok(t)]
+    if not vo_tokens:
+        return False
+    if len(tokens) > 1:
+        for i in range(len(vo_tokens) - len(tokens) + 1):
+            if vo_tokens[i: i + len(tokens)] == tokens:
+                return True
+        return False
+    needle = tokens[0]
+    if needle in vo_tokens:
+        return True
+    if len(needle) >= 3:
+        return any(len(w) >= 3 and (w.startswith(needle) or needle.startswith(w)) for w in vo_tokens)
+    return False
 
 
 def _validate_cam(cam: dict | str, label: str, cast_ids: set[str], prop_ids: set[str]) -> None:
@@ -182,7 +206,14 @@ def _validate_diagram(diag: object, label: str) -> None:
         raise SystemExit(f"{label} diagram.labels must be a list of strings")
 
 
-def _validate_cast_map(cast_map: dict, label: str, cast_ids: set[str]) -> None:
+def _validate_cast_map(
+    cast_map: dict,
+    label: str,
+    cast_ids: set[str],
+    prop_ids: set[str],
+    warnings: list[str],
+) -> None:
+    valid_refs = cast_ids | prop_ids
     for cid, a in (cast_map or {}).items():
         if cid not in cast_ids:
             raise SystemExit(f"{label} unknown actor in cast: {cid}")
@@ -198,6 +229,17 @@ def _validate_cast_map(cast_map: dict, label: str, cast_ids: set[str]) -> None:
             raise SystemExit(f"{label} actor {cid} invalid holdProp: {a['holdProp']}")
         if a.get("action") and a["action"] not in VALID_ACTIONS:
             raise SystemExit(f"{label} actor {cid} invalid action: {a['action']}")
+        for rk in ("faceAt", "pointAt"):
+            rv = a.get(rk)
+            if rv and rv not in valid_refs:
+                warnings.append(f"{label} actor {cid} {rk} unknown ref: {rv}")
+        act = a.get("action")
+        at = a.get("actionTarget") or a.get("targetProp")
+        if act and act != "none":
+            if at and at not in prop_ids:
+                warnings.append(f"{label} actor {cid} actionTarget unknown prop: {at}")
+            elif not at and not (a.get("faceAt") in prop_ids or a.get("pointAt") in prop_ids):
+                warnings.append(f"{label} actor {cid} action '{act}' missing actionTarget")
         if a.get("moveTo"):
             mx, mz = a["moveTo"]
             if not (-5.5 <= mx <= 5.5 and -6.0 <= mz <= 6.0):
@@ -237,6 +279,7 @@ def main() -> None:
     if len(lines) < 4:
         raise SystemExit("Story script.json must contain at least 4 lines")
     line_ids = {l["id"] for l in lines}
+    line_vo_map = {l["id"]: str(l.get("vo") or "") for l in lines}
     warnings: list[str] = []
     for li, ln in enumerate(lines):
         if ln.get("speaker") and ln["speaker"] not in VALID_SPEAKERS:
@@ -281,6 +324,7 @@ def main() -> None:
         raise SystemExit("story.json must define at least 1 actor in cast")
 
     prop_ids: set[str] = set()
+    prop_map: dict[str, dict] = {}
     for p in st.get("props", []):
         if p.get("kind", "crate") not in VALID_PROPS:
             raise SystemExit(f"Invalid prop kind: {p.get('kind')}")
@@ -289,6 +333,14 @@ def main() -> None:
         if p.get("onProp") and p["onProp"] == p["id"]:
             raise SystemExit(f"Prop {p['id']} cannot stack onProp itself")
         prop_ids.add(p["id"])
+        prop_map[p["id"]] = p
+    for pid, p in prop_map.items():
+        par = p.get("onProp")
+        if par:
+            if par not in prop_map:
+                warnings.append(f"Prop {pid} onProp unknown parent: {par}")
+            elif p.get("world") and prop_map[par].get("world") and p["world"] != prop_map[par]["world"]:
+                warnings.append(f"Prop {pid} ({p['world']}) onProp {par} ({prop_map[par]['world']}) world mismatch")
 
     shots = st.get("shots", [])
     if not shots:
@@ -311,8 +363,15 @@ def main() -> None:
             raise SystemExit(f"{lbl} invalid musicMood: {s['musicMood']}")
 
         _validate_cam(s.get("cam", {}), lbl, cast_ids, prop_ids)
-        _validate_cast_map(s.get("cast") or {}, lbl, cast_ids)
+        _validate_cast_map(s.get("cast") or {}, lbl, cast_ids, prop_ids, warnings)
         _validate_prop_anims(s.get("propAnims"), lbl, prop_ids)
+        shot_vo = line_vo_map.get(s.get("lineId") or "", "")
+        shot_cam = s.get("cam") if isinstance(s.get("cam"), dict) else {}
+        shot_world = s.get("world") or st.get("world")
+        if shot_cam.get("propTarget") and prop_map.get(shot_cam["propTarget"], {}).get("world"):
+            pw = prop_map[shot_cam["propTarget"]]["world"]
+            if shot_world and pw != shot_world:
+                warnings.append(f"{lbl} cam.propTarget '{shot_cam['propTarget']}' is in world '{pw}' != '{shot_world}'")
 
         if s.get("diagram") is not None:
             _validate_diagram(s["diagram"], lbl)
@@ -336,10 +395,16 @@ def main() -> None:
                 af = float(beat["atFrac"])
                 if not (0.0 <= af <= 1.0):
                     raise SystemExit(f"{bl}.atFrac {af} out of [0,1]")
+            if beat.get("atWord") and shot_vo and not _word_in_vo(str(beat["atWord"]), shot_vo):
+                warnings.append(f"{bl}.atWord '{beat['atWord']}' not found in line '{s.get('lineId')}' vo")
             if beat.get("cam") is not None:
                 _validate_cam(beat["cam"], bl, cast_ids, prop_ids)
+                if isinstance(beat["cam"], dict) and beat["cam"].get("propTarget"):
+                    pw = prop_map.get(beat["cam"]["propTarget"], {}).get("world")
+                    if shot_world and pw and pw != shot_world:
+                        warnings.append(f"{bl} cam.propTarget '{beat['cam']['propTarget']}' is in world '{pw}' != '{shot_world}'")
             if beat.get("cast") is not None:
-                _validate_cast_map(beat["cast"], bl, cast_ids)
+                _validate_cast_map(beat["cast"], bl, cast_ids, prop_ids, warnings)
             if beat.get("propAnims") is not None:
                 _validate_prop_anims(beat["propAnims"], bl, prop_ids)
             if beat.get("diagram") is not None:
